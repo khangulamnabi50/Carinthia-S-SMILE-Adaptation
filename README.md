@@ -21,6 +21,14 @@ Authors: Sanjeev S. Navaratna et al.
 
 [https://github.com/MI-LAB-IITM/Semi_Automated_AM_Defect_Analysis_Framework](https://github.com/MI-LAB-IITM/Semi_Automated_AM_Defect_Analysis_Framework)
 
+
+## Research Pipeline Files
+
+The complete AI-SMILE pipeline and supporting files are available on Google Drive.
+
+[Download AI-SMILE Pipeline]
+https://drive.google.com/drive/folders/1Kv5D1srQ28a7ec_ZMy0JSrBybQfGm0it?usp=sharing
+
 The original SMILE methodology combines:
 
 1. Feature embedding using t-SNE.
