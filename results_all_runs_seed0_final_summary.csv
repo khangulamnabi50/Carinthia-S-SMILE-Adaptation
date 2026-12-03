@@ -1,0 +1,4 @@
+seed,method,label_budget,macro_f1,defect_f1,precision,recall,iou,record_status
+0,SMILE,50,0.9712,0.9439,0.96,0.94,0.904,available_seed0_final
+0,Random,50,0.9683,0.9383,0.948,0.947,0.9,available_seed0_final
+0,K-Center,50,0.9577,0.9171,0.95,0.928,0.885,available_seed0_final
