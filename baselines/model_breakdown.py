@@ -27,6 +27,7 @@ import json
 import os
 import re
 import sys
+import time
 from dataclasses import fields
 
 import numpy as np
@@ -54,9 +55,23 @@ def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     cfg_fields = {f.name for f in fields(alp.Config)}
 
-    all_out, csv_rows, test_ref = {}, [], None
+    json_p, csv_p = os.path.join(args.out_dir, "model_breakdown.json"), os.path.join(args.out_dir, "model_breakdown.csv")
+    all_out = json.load(open(json_p)) if os.path.exists(json_p) else {}          # resume
+    csv_rows = list(csv.DictReader(open(csv_p))) if os.path.exists(csv_p) and all_out else []
+    test_ref, t_start = None, time.time()
+
+    def save():
+        tmp = json_p + ".tmp"; json.dump(all_out, open(tmp, "w"), indent=2); os.replace(tmp, json_p)
+        if csv_rows:
+            keys = list(dict.fromkeys(k for r in csv_rows for k in r))
+            with open(csv_p + ".tmp", "w", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=keys); w.writeheader(); w.writerows(csv_rows)
+            os.replace(csv_p + ".tmp", csv_p)
     run_dirs = sorted(d for d in glob.glob(args.runs) if os.path.isdir(d) and glob.glob(os.path.join(d, "unet_round*.pth")))
-    print(f"{len(run_dirs)} run dirs with checkpoints; device={device}")
+    n_ck = sum(len(glob.glob(os.path.join(d, "unet_round*.pth"))) for d in run_dirs)
+    print(f"{len(run_dirs)} run dirs, {n_ck} checkpoints; device={device} "
+          f"{torch.cuda.get_device_name(0) if device.type == 'cuda' else '(CPU: expect ~1-3 min per checkpoint)'}", flush=True)
+    done = 0
     for rd in run_dirs:
         cfg_d = json.load(open(os.path.join(rd, "config.json")))
         cfg_d = {k: (tuple(v) if k == "lr_decay_epochs" else v) for k, v in cfg_d.items() if k in cfg_fields}
@@ -69,9 +84,14 @@ def main():
         hist = {h["round"]: h for h in json.load(open(os.path.join(rd, "history.json")))} \
             if os.path.exists(os.path.join(rd, "history.json")) else {}
         name = os.path.relpath(rd, os.path.dirname(os.path.dirname(rd)))
-        all_out[name] = {}
+        all_out.setdefault(name, {})
         for ck in sorted(glob.glob(os.path.join(rd, "unet_round*.pth"))):
             r = int(re.search(r"round(\d+)", ck).group(1))
+            done += 1
+            if f"round{r:02d}" in all_out[name]:
+                print(f"[{done}/{n_ck}] {name} r{r}: already done, skip", flush=True)
+                continue
+            t_ck = time.time()
             model = alp.build_unet(cfg)
             model.load_state_dict(torch.load(ck, map_location="cpu"))
             model.eval().to(device)
@@ -94,9 +114,9 @@ def main():
                 keys = ["defect_f1_mean", "macro_f1_mean", "precision", "recall", "iou"]
                 check = max(abs(bd["all"][k] - ref[k]) for k in keys)
             all_out[name][f"round{r:02d}"] = dict(n_labeled=n_lab, breakdown=bd, max_abs_diff_vs_history=check)
-            print(f"{name} r{r} n_lab={n_lab}  all F1 {bd['all']['defect_f1_mean']:.4f} | non-empty "
+            print(f"[{done}/{n_ck}] {time.time() - t_ck:.0f}s (total {time.time() - t_start:.0f}s) {name} r{r} n_lab={n_lab}  all F1 {bd['all']['defect_f1_mean']:.4f} | non-empty "
                   f"{bd['non_empty_gt']['defect_f1_mean']:.4f} | empty {bd['empty_gt'].get('defect_f1_mean')} "
-                  f"(FP-rate {bd['empty_gt'].get('empty_gt_any_fp_rate')})  check-vs-history={check}")
+                  f"(FP-rate {bd['empty_gt'].get('empty_gt_any_fp_rate')})  check-vs-history={check}", flush=True)
             for sub, d in bd.items():
                 csv_rows.append(dict(run=name, round=r, n_labeled=n_lab, subset=sub, **d))
             if args.per_image:
@@ -105,12 +125,9 @@ def main():
                     w.writeheader(); w.writerows(rows)
             del model
             alp.free()
+            save()                                   # after every checkpoint -> interrupt-safe
 
-    json.dump(all_out, open(os.path.join(args.out_dir, "model_breakdown.json"), "w"), indent=2)
-    if csv_rows:
-        keys = list(dict.fromkeys(k for r in csv_rows for k in r))
-        with open(os.path.join(args.out_dir, "model_breakdown.csv"), "w", newline="") as f:
-            w = csv.DictWriter(f, fieldnames=keys); w.writeheader(); w.writerows(csv_rows)
+    save()
     print(f"saved -> {args.out_dir}")
 
 
