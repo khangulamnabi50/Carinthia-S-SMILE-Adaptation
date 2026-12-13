@@ -84,10 +84,12 @@ def dataset_stats(Y, pool, test) -> dict:
     return dict(all=s(np.arange(len(Y))), pool=s(pool), test=s(test))
 
 
-def otsu_rows(X, Y, ids):
+def otsu_rows(X, Y, ids, tag=""):
     """Per-image rows for bright and dark polarity (+ threshold)."""
-    bright, dark = [], []
-    for i in ids:
+    bright, dark, t0 = [], [], time.time()
+    for k, i in enumerate(ids):
+        if k % 500 == 0:
+            print(f"   otsu {tag}: {k}/{len(ids)}  ({time.time() - t0:.0f}s)", flush=True)
         img, gt = np.asarray(X[i]), np.asarray(Y[i]) > 0
         t = otsu_threshold_u8(img)
         pb = img > t
@@ -111,19 +113,21 @@ def main():
     os.makedirs(args.out_dir, exist_ok=True)
     t0 = time.time()
 
+    print("loading cache (builds it from the pickle if /cache/meta.json is missing: several minutes)", flush=True)
     meta, X, Y, pool, test = load_data(args)
     print(f"cache: n={meta['n']} {meta['h']}x{meta['w']}  pool={len(pool)} test={len(test)}  "
           f"test ids head={test[:5].tolist()}")
 
     stats = dataset_stats(Y, pool, test)
+    print(f"dataset stats done ({time.time() - t0:.0f}s)", flush=True)
     print("empty GT masks:", {k: f"{v['n_empty_gt']}/{v['n_images']}" for k, v in stats.items()})
 
-    tb, td = otsu_rows(X, Y, test)
+    tb, td = otsu_rows(X, Y, test, "test")
     oracle = [b if b["defect_f1"] >= d["defect_f1"] else d for b, d in zip(tb, td)]   # ties -> bright
 
     pool_choice = None
     if not args.skip_pool:
-        pb, pd_ = otsu_rows(X, Y, pool)
+        pb, pd_ = otsu_rows(X, Y, pool, "pool")
         f_b, f_d = np.mean([r["defect_f1"] for r in pb]), np.mean([r["defect_f1"] for r in pd_])
         pool_choice = dict(pool_defect_f1_bright=float(f_b), pool_defect_f1_dark=float(f_d),
                            chosen="bright" if f_b >= f_d else "dark")

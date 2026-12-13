@@ -8,7 +8,7 @@
 # ============================================================================
 import os, sys, shutil, subprocess, json
 
-BRANCH   = "claude/project-thread-kuhqtl"          # switch to "main" after the PR is merged
+BRANCH   = "main"
 REPO_DIR = "/content/carinthia-s-smile-adaptation"
 PKL      = "/content/drive/MyDrive/carinthia_s_full.pkl"
 CACHE    = "/content/cache"
@@ -24,21 +24,31 @@ if not os.path.exists("/content/drive/MyDrive"):
 for f in ("smile_core.py", "al_pipeline.py"):           # same copies the AL runs used
     if not os.path.exists(f"{CODE}/{f}"):
         shutil.copy(f"/content/drive/MyDrive/al_code/{f}", f"{CODE}/{f}")
-if not os.path.exists(REPO_DIR):
+shutil.rmtree(REPO_DIR, ignore_errors=True)          # always fresh clone (old clone = old code)
+if True:
     subprocess.run(["git", "clone", "-b", BRANCH, "--depth", "1",
                     "https://github.com/khangulamnabi50/carinthia-s-smile-adaptation.git", REPO_DIR], check=True)
 B = f"{REPO_DIR}/baselines"
 
-def sh(args):                                           # Colab does not stream child stdout -> capture + print
-    r = subprocess.run(args, capture_output=True, text=True)
-    print(r.stdout[-20000:]); print(r.stderr[-5000:]) if r.returncode else None
-    r.check_returncode()
+def sh(args):                                           # stream child output live (line by line)
+    p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
+                         env={**os.environ, "PYTHONUNBUFFERED": "1"})
+    for line in p.stdout:
+        print(line, end="", flush=True)
+    if p.wait():
+        raise RuntimeError(f"failed ({p.returncode}): {' '.join(args)}")
+
+import torch
+print("CUDA available:", torch.cuda.is_available(), torch.cuda.get_device_name(0) if torch.cuda.is_available() else "")
 
 # (a) + (b)  Otsu + empty/non-empty breakdown  (~1-2 min on CPU incl. pool polarity selection)
-sh([sys.executable, f"{B}/otsu_baseline.py", "--code_dir", CODE, "--pkl", PKL,
-                "--cache_dir", CACHE, "--out_dir", f"{OUT}/otsu"])
+if os.path.exists(f"{OUT}/otsu/otsu_results.json"):
+    print("Otsu results already on Drive -> skipping (delete the file to recompute)")
+else:
+  sh([sys.executable, f"{B}/otsu_baseline.py", "--code_dir", CODE, "--pkl", PKL,
+      "--cache_dir", CACHE, "--out_dir", f"{OUT}/otsu"])
 
-# (c)  saved-model breakdown (no retraining)
+# (c)  saved-model breakdown (no retraining). Resumable: finished checkpoints are skipped on re-run.
 if DO_MODEL_BREAKDOWN:
     for tag, root in RUN_ROOTS.items():
         if os.path.isdir(root):
