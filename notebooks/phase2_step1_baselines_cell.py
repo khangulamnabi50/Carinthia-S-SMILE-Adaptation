@@ -17,6 +17,7 @@ OUT      = "/content/drive/MyDrive/al_smile_runs/baselines"
 RUN_ROOTS = {"v1": "/content/drive/MyDrive/al_smile_runs/study_v1/random500",
              "v2_bestckpt": "/content/drive/MyDrive/al_smile_runs/study_v2_bestckpt/random500"}
 DO_MODEL_BREAKDOWN = True
+FORCE_OTSU = False          # True -> recompute Otsu even if results exist on Drive
 
 from google.colab import drive
 if not os.path.exists("/content/drive/MyDrive"):
@@ -40,9 +41,12 @@ def sh(args):                                           # stream child output li
 
 import torch
 print("CUDA available:", torch.cuda.is_available(), torch.cuda.get_device_name(0) if torch.cuda.is_available() else "")
+if DO_MODEL_BREAKDOWN and not torch.cuda.is_available():
+    print("WARNING: no GPU -> model breakdown runs on CPU (~1-3 min per checkpoint, ~72 checkpoints). "
+          "It is resumable: interrupt any time and re-run later.")
 
 # (a) + (b)  Otsu + empty/non-empty breakdown  (~1-2 min on CPU incl. pool polarity selection)
-if os.path.exists(f"{OUT}/otsu/otsu_results.json"):
+if os.path.exists(f"{OUT}/otsu/otsu_results.json") and not FORCE_OTSU:
     print("Otsu results already on Drive -> skipping (delete the file to recompute)")
 else:
   sh([sys.executable, f"{B}/otsu_baseline.py", "--code_dir", CODE, "--pkl", PKL,

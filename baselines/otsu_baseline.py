@@ -100,6 +100,14 @@ def otsu_rows(X, Y, ids, tag=""):
     return bright, dark
 
 
+def _prefer_bright(b, d) -> bool:
+    """ORACLE per-image polarity: higher defect F1 wins; on a tie (e.g. empty GT, where both polarities
+    score F1 = 0) the polarity with FEWER predicted pixels (= fewer FPs) wins; exact tie -> bright."""
+    if b["defect_f1"] != d["defect_f1"]:
+        return b["defect_f1"] > d["defect_f1"]
+    return b["pred_px"] <= d["pred_px"]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--code_dir", default="/content", help="folder containing smile_core.py")
@@ -123,7 +131,7 @@ def main():
     print("empty GT masks:", {k: f"{v['n_empty_gt']}/{v['n_images']}" for k, v in stats.items()})
 
     tb, td = otsu_rows(X, Y, test, "test")
-    oracle = [b if b["defect_f1"] >= d["defect_f1"] else d for b, d in zip(tb, td)]   # ties -> bright
+    oracle = [b if _prefer_bright(b, d) else d for b, d in zip(tb, td)]
 
     pool_choice = None
     if not args.skip_pool:
@@ -147,12 +155,13 @@ def main():
         for b, d in zip(tb, td):
             w.writerow([b["id"], b["otsu_t"], b["gt_px"], int(b["gt_empty"]), b["pred_px"], f"{b['defect_f1']:.6f}",
                         f"{b['iou_img']:.6f}", d["pred_px"], f"{d['defect_f1']:.6f}", f"{d['iou_img']:.6f}",
-                        "bright" if b["defect_f1"] >= d["defect_f1"] else "dark"])
+                        "bright" if _prefer_bright(b, d) else "dark"])
 
     out = dict(split=dict(n_total=meta["n"], n_test=len(test), seed=args.seed,
                           test_ids_sha=__import__("hashlib").md5(test.tobytes()).hexdigest()),
                dataset_stats=stats, pool_polarity_selection=pool_choice,
-               oracle_bright_share=float(np.mean([b["defect_f1"] >= d["defect_f1"] for b, d in zip(tb, td)])),
+               oracle_bright_share=float(np.mean([_prefer_bright(b, d) for b, d in zip(tb, td)])),
+               oracle_tiebreak="higher defect F1; tie -> fewer predicted pixels (v2, Dec 13 2026)",
                results=results, runtime_s=round(time.time() - t0, 1),
                notes="'all' rows use al_pipeline.evaluate() definitions; subset rows report undefined pooled "
                      "metrics as null. ORACLE uses test GT and is an upper bound only.")
