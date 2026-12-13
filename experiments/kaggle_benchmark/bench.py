@@ -37,7 +37,10 @@ Output layout (out_root):
 from __future__ import annotations
 
 import argparse
+import concurrent.futures as cf
 import csv
+import faulthandler
+import multiprocessing as mp
 import json
 import os
 import platform
@@ -74,6 +77,10 @@ def parse_args():
     ap.add_argument("--arch", default="atomai", help="atomai (default, no fallback) | builtin (offline tests only)")
     ap.add_argument("--max_samples_per_epoch", type=int, default=8192)
     ap.add_argument("--num_workers", type=int, default=2)
+    ap.add_argument("--select_timeout_min", type=float, default=20.0,
+                    help="kill + report a selection step that takes longer than this")
+    ap.add_argument("--watchdog_min", type=float, default=15.0,
+                    help="print all thread stacks if nothing is printed for this long (diagnosis only)")
     ap.add_argument("--limit_images", type=int, default=0, help="smoke tests only: use the first N images")
     return ap.parse_args()
 
@@ -159,6 +166,47 @@ def make_schedule(budgets, step):
     return sched
 
 
+# ----------------------------------------------------------------------------- selection (isolated process)
+def _select_in_child(code_dir, strategy, feats, k, seed, n_items, kw):
+    """Runs in a SPAWNED process that never imports torch: sklearn's OpenMP (t-SNE, KMeans) cannot
+    interact with torch/CUDA thread pools or forked DataLoader workers of the training process."""
+    if code_dir not in sys.path:
+        sys.path.insert(0, code_dir)
+    import smile_core as sc
+    local, info = sc.select_batch(strategy, feats, k, seed=seed, n_items=n_items, **kw)
+    keep = {kk: info[kk] for kk in ("embedding", "labels", "quota", "n_clusters") if kk in info}
+    return np.asarray(local), keep
+
+
+class Selector:
+    def __init__(self, code_dir, timeout_s):
+        self.code_dir, self.timeout_s, self.ex = code_dir, timeout_s, None
+
+    def __call__(self, *a):
+        if self.ex is None:
+            self.ex = cf.ProcessPoolExecutor(max_workers=1, mp_context=mp.get_context("spawn"))
+        fut = self.ex.submit(_select_in_child, self.code_dir, *a)
+        try:
+            return fut.result(timeout=self.timeout_s)
+        except cf.TimeoutError:
+            for p in list(getattr(self.ex, "_processes", {}).values()):
+                p.kill()
+            self.ex.shutdown(wait=False, cancel_futures=True)
+            self.ex = None
+            raise RuntimeError(f"selection step took > {self.timeout_s / 60:.0f} min and was killed. "
+                               "Everything up to the previous step is saved; send the log in the thread.")
+
+    def close(self):
+        if self.ex is not None:
+            self.ex.shutdown(wait=True)
+
+
+def beat(args):
+    """Reset the hang watchdog (called at every progress line)."""
+    if args.watchdog_min > 0:
+        faulthandler.dump_traceback_later(args.watchdog_min * 60, repeat=True, file=sys.stdout)
+
+
 # ----------------------------------------------------------------------------- one run
 def predict_test(alp, model, X, test, device, amp):
     import torch
@@ -175,7 +223,7 @@ def predict_test(alp, model, X, test, device, amp):
     return np.concatenate(out)
 
 
-def run_one(args, strategy, run_seed, budgets, feats, meta, device, t_start, alp, sc, segm):
+def run_one(args, strategy, run_seed, budgets, feats, meta, device, t_start, alp, sc, segm, select):
     import torch
     run_dir = os.path.join(args.out_root, "runs", f"{strategy}_rs{run_seed}")
     os.makedirs(run_dir, exist_ok=True)
@@ -225,8 +273,10 @@ def run_one(args, strategy, run_seed, budgets, feats, meta, device, t_start, alp
             t0 = time.time()
             kw = dict(n_clusters=None, max_clusters=cfg.smile_max_clusters, perplexity=cfg.tsne_perplexity,
                       pca_dim=cfg.pca_dim) if strategy == "smile" else {}
-            local, info = sc.select_batch(strategy, feats[ids] if strategy != "random" else None, k,
-                                          seed=sel_seed_base + si, n_items=len(ids), **kw)
+            print(f"   step {si:02d}: selecting {k} of {len(ids)} ({strategy}) ...", flush=True)
+            beat(args)
+            local, info = select(strategy, feats[ids] if strategy != "random" else None, k,
+                                 sel_seed_base + si, len(ids), kw)
             new_abs = ids[local]
             assert len(np.unique(new_abs)) == len(new_abs) == k and np.isin(new_abs, state.unlabeled).all()
             np.savez_compressed(os.path.join(run_dir, f"selection_step{si:03d}.npz"), selected_abs=new_abs,
@@ -248,6 +298,7 @@ def run_one(args, strategy, run_seed, budgets, feats, meta, device, t_start, alp
             return "paused"
 
         # ---------------- train + evaluate at budget b
+        beat(args)
         print(f"=== {strategy}_rs{run_seed}  budget {b}  (train {len(state.train_ids)} / val {len(state.val_ids)}) ===")
         model, tinfo = alp.train_unet(cfg, state, bi, meta["img_path"], meta["msk_path"], device)
         ev = alp.evaluate(model, meta["img_path"], meta["msk_path"], state.test_ids, device, cfg.infer_batch,
@@ -271,6 +322,7 @@ def run_one(args, strategy, run_seed, budgets, feats, meta, device, t_start, alp
               f" | non-empty F1 {ne['defect_f1_mean']:.4f} | empty-GT FP-rate {em.get('empty_gt_any_fp_rate')}"
               f" | train {tinfo['train_seconds']:.0f}s | check {diff:.1e}  [total {(time.time() - t_start) / 3600:.2f} h]",
               flush=True)
+        beat(args)
         del model
         alp.free()
     return "done"
@@ -312,14 +364,18 @@ def main():
     print(f"budgets {budgets} | step {args.step} | strategies {strategies} | seeds {seeds}")
 
     status = {}
+    select = Selector(args.code_dir, args.select_timeout_min * 60)
+    beat(args)
     for seed in seeds:                       # seed-major order: a cut-off session still leaves PAIRED runs
         for strat in strategies:
-            st = run_one(args, strat, seed, budgets, feats, meta, device, t_start, alp, sc, segm)
+            st = run_one(args, strat, seed, budgets, feats, meta, device, t_start, alp, sc, segm, select)
             status[f"{strat}_rs{seed}"] = st
             if st == "paused":
                 break
         if "paused" in status.values():
             break
+    select.close()
+    faulthandler.cancel_dump_traceback_later()
     json.dump(status, open(os.path.join(args.out_root, "last_session_status.json"), "w"), indent=2)
     print("\nstatus:", status)
     print(f"total {(time.time() - t_start) / 3600:.2f} h")
