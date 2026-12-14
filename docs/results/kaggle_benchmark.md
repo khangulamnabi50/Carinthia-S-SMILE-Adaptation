@@ -18,7 +18,7 @@ The paired difference is SMILE − Random for the same seed. A curve mean is the
 
 1. **Per-image defect F1 favours Random at every budget** (mean Δ between −0.004 and −0.039; SMILE wins 0-2 of 5 seeds per budget).
 2. **Much of that gap comes from the 24 empty-GT test images.** Each of them scores either 1 (clean prediction) or 0 (any false-positive pixel). SMILE models predict defects on most of them: the empty-GT false-positive rate is 0.57-0.97 for SMILE and 0.06-0.95 for Random, varying a lot between seeds. On the 476 non-empty images the per-image F1 gap is small and mixed: Δ goes from −0.016 to +0.012, and SMILE wins 1-4 of 5 seeds per budget.
-3. **Pooled IoU favours SMILE** at 10 of 11 budgets, and in the curve mean in 5/5 seeds. This comes mainly from higher pixel recall (for example, at 100 labels recall is 0.951 vs 0.932 and precision is 0.958 vs 0.956; means over seeds).
+3. **Pooled IoU favours SMILE** at 9 of 11 budgets (all except 4 and 8), and in the curve mean in 5/5 seeds. This comes mainly from higher pixel recall (for example, at 100 labels recall is 0.951 vs 0.932 and precision is 0.958 vs 0.956; means over seeds).
 4. More labels help both strategies only modestly after about 12-16 labels. Per-image F1 is 0.86-0.87 at 4 labels and 0.91-0.94 at 75-100 labels.
 
 ## How to read this (claim boundaries)
