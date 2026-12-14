@@ -8,6 +8,7 @@ Files:
 | `empty_mask_check.py` | empty-mask analysis (`docs/results/empty_mask_check.md`) |
 | `postproc_eval.py` | minimum-area post-processing on saved checkpoints; area chosen on a held-out pool dev set, never on test (`../../notebooks/kaggle_postproc_cell.py`) |
 | `gate_eval.py` | label-free fixes for empty-GT false positives on saved checkpoints: image-level and component-level max-probability gate, Saerens prior-shift correction, FP heat-map diagnosis; tau chosen on the same pool dev set as A, never on test (`../../notebooks/kaggle_gate_cell.py`) |
+| `edge_check.py` | data-only check (CPU) whether the last image column (x = 255) is an image/mask artefact; motivated by `docs/results/gate_eval.md` (`../../notebooks/kaggle_edge_cell.py`) |
 | `summarize.py` | mean ± SD tables over seeds, paired deltas vs Random, all / non-empty / empty GT |
 | `../../notebooks/kaggle_smile_benchmark.ipynb` | the single Kaggle cell (same code as `../../notebooks/kaggle_smile_benchmark_cell.py`) |
 | `../../src/smile_core.py`, `../../src/al_pipeline.py` | the Phase-1 pipeline, copied unchanged from the project files (md5 `0cb0a39f…`, `f0199a88…`) |
