@@ -27,4 +27,14 @@ The pool-selected polarity is **dark** (chosen on the 4,091 pool images; test GT
 3. **Empty masks are 24 / 500 = 4.8 % of the test set.** Under `evaluate()` each empty image counts as F1 = 1 (prediction completely empty) or 0 (any FP pixel). That moves `defect_f1_mean` by up to 0.048 on its own, which is larger than the SMILE − Random gap at 50 labels (+0.0183). The U-Net's empty-GT behaviour is therefore needed before interpreting Table A. That is `baselines/model_breakdown.py`, not run yet (needs the saved checkpoints, ideally on a GPU).
 4. Otsu predicts defect pixels on 100 % of empty-GT images. This is expected: Otsu always splits a non-constant image into two classes.
 
-Pool-side empty-mask counts are in `otsu_results.json` → `dataset_stats.pool`. They aren't copied here because they weren't in the shared output.
+## Dataset statistics (full count, `otsu_results.json` → `dataset_stats`)
+
+| split | images | empty GT | empty % | defect-pixel fraction | mean defect fraction (non-empty imgs) | median defect px (non-empty) |
+|---|---|---|---|---|---|---|
+| all | 4,591 | 226 | 4.92 % | 2.59 % | 2.72 % | 1,155 |
+| pool | 4,091 | 202 | 4.94 % | 2.59 % | 2.72 % | 1,152 |
+| test | 500 | 24 | 4.80 % | 2.56 % | 2.69 % | 1,173.5 |
+
+(Exact values: all 0.049227 / 0.025858; pool 0.049377 / 0.025887; test 0.048 / 0.025623.) Pool and test have very similar empty-mask rates and defect fractions.
+
+**Correction to Report 1.** Report 1 and the docs stated about 6.7 % empty masks (sampled audit) and about 2.50 % defect pixels (`meta.json` `fg_fraction_est`, from every ~23rd image). The full count gives **4.92 % (226 / 4,591)** and **2.59 %**. Phase 2 writing should use the measured values.
