@@ -190,7 +190,15 @@ def cmd_analyse(args):
         L += ["## D. Training-set empties vs empty-GT false positives", "",
               f"Spearman rho between 'empty images in the training set' and 'empty-GT test images with >= 1 predicted "
               f"pixel', over all {len(rows)} run × budget models: rho = {rho:.3f} (p = {p:.3g}). The models are not "
-              "independent (same run, nested labelled sets), so read the p-value as descriptive only.", ""]
+              "independent (same run, nested labelled sets), so read the p-value as descriptive only.", "",
+              "## E. Same question within each strategy (removes the strategy confound)", "",
+              "| strategy | training set | models | flag >= 20 of %d | flag 0 | mean flagged |" % n_e, "|---|---|---|---|---|---|"]
+        for s in strategies:
+            for lab, cond in (("0 empty images", lambda r: r["train_empty"] == 0), (">= 1 empty image", lambda r: r["train_empty"] >= 1)):
+                g = [r["empty_any_fp"] for r in rows if r["strategy"] == s and cond(r)]
+                if g:
+                    L.append(f"| {s} | {lab} | {len(g)} | {sum(v >= 20 for v in g)} | {sum(v == 0 for v in g)} | {np.mean(g):.1f} |")
+        L.append("")
     else:
         L += ["(Labelled-set part skipped: no mask_stats.csv given.)", ""]
     open(os.path.join(args.out_dir, "empty_mask_check.md"), "w").write("\n".join(L) + "\n")
