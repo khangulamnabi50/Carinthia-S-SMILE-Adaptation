@@ -5,6 +5,8 @@ Files:
 | File | What it does |
 | :--- | :--- |
 | `bench.py` | the benchmark (features, selection, training, evaluation, resume) |
+| `empty_mask_check.py` | empty-mask analysis (`docs/results/empty_mask_check.md`) |
+| `postproc_eval.py` | minimum-area post-processing on saved checkpoints; area chosen on a held-out pool dev set, never on test (`../../notebooks/kaggle_postproc_cell.py`) |
 | `summarize.py` | mean ± SD tables over seeds, paired deltas vs Random, all / non-empty / empty GT |
 | `../../notebooks/kaggle_smile_benchmark.ipynb` | the single Kaggle cell (same code as `../../notebooks/kaggle_smile_benchmark_cell.py`) |
 | `../../src/smile_core.py`, `../../src/al_pipeline.py` | the Phase-1 pipeline, copied unchanged from the project files (md5 `0cb0a39f…`, `f0199a88…`) |
