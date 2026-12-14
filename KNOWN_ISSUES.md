@@ -10,7 +10,7 @@
 | Aspect | Reference Paper / Authors' Repo | This Implementation (`Stage B`) | Impact / Reason |
 | :--- | :--- | :--- | :--- |
 | **Active-learning loop** | Not included in public repository | Built automated `PoolState` loop (`al_pipeline.py`) | Required for reproducible multi-round runs |
-| **SMILE feature extractor** | Pretrained ResNet18 (in demo notebook) | AtomAI U-Net bottleneck (`net.bn`, `256-d`) | Round 0 bootstrap uses an **untrained** U-Net |
+| **SMILE feature extractor** | Not specified in paper main text or official repo (repo SMILE demo uses synthetic `make_blobs` features; ResNet18 appears only in the Stage 2 classifier). See `docs/navaratna_replication_map.md` | AtomAI U-Net bottleneck (`net.bn`, `256-d`) | Round 0 bootstrap uses an **untrained** U-Net |
 | **SMILE clustering** | Fixed `k`; small clusters can be skipped | Silhouette-selected `k`; exact batch budget preserved | Prevents budget shortfall; introduces `k` variance (`2–10`) |
 | **Budget schedule** | 6 rounds × 4 images (`24` of `67` ≈ `36%`) | `20 + 3×10` (`50` of `4,091` ≈ `1.2%`) | Labelled fraction is not directly comparable |
 | **Patching & resolution** | `500 × 256 px` patches from `1536 × 2048` | `200 × 128 px` patches from `256 × 256` | Adapted to Carinthia-S & Colab T4 memory limits |
