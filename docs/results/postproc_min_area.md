@@ -23,9 +23,9 @@ The dev set is 500 pool images that are unlabelled in every run's final state, d
 | ... part from the 24 empty-GT images | −0.0185 | −0.0078 |
 | ... part from the 476 non-empty images | −0.0054 | −0.0075 |
 | Curve-mean Δ pooled IoU, seeds SMILE higher | +0.0174 ± 0.0086, 5/5 | +0.0175 ± 0.0085, 5/5 |
-| Models with zero empty-GT false positives: SMILE / Random | see `empty_mask_check.md` | 37/55 / 49/55 |
+| Models with zero empty-GT false positives: SMILE / Random | 4/55 / 21/55 | 37/55 / 49/55 |
 
-1. **Filtering helps both strategies.** Per-image F1 rises by about 0.02 to 0.03 on average, almost entirely because empty-GT images become correct. Non-empty F1 drops slightly (for example, at 100 labels from 0.9393 to 0.9336 for SMILE and from 0.9445 to 0.9443 for Random), because small true defects are removed too. Pooled IoU barely changes.
+1. **Filtering helps both strategies.** Per-image F1 rises on average by +0.026 for SMILE and +0.018 for Random, almost entirely because empty-GT images become correct. Non-empty F1 drops slightly (for example, at 100 labels from 0.9393 to 0.9336 for SMILE and from 0.9445 to 0.9443 for Random), because small true defects are removed too. Pooled IoU barely changes.
 2. **About a third of the raw F1 gap disappears** (−0.0239 → −0.0153). The share from empty-GT images falls from −0.0185 to −0.0078. These were the speckle false positives.
 3. **What remains is real and has two parts.** First, 12 of 55 SMILE models (against 2 of 55 Random) still flag at least 80% of the empty-GT images, because they predict blobs of 50 px or more there; these are the large-blob models listed in `empty_mask_check.md`. Second, the non-empty gap becomes slightly more negative (−0.0075).
 4. **Pooled IoU still favours SMILE in 5/5 seeds**, unchanged by filtering. The disagreement between metrics remains. Per-image F1 (mean over images) favours Random; pooled IoU (pixel-weighted) favours SMILE.
