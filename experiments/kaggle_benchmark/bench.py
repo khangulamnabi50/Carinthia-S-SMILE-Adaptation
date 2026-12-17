@@ -63,7 +63,7 @@ def parse_args():
     ap.add_argument("--mask_key", default="masks")
     ap.add_argument("--cache_dir", default="/tmp/cache")
     ap.add_argument("--out_root", required=True)
-    ap.add_argument("--strategies", default="smile,random", help="comma list from smile,random,kcenter")
+    ap.add_argument("--strategies", default="smile,random", help="comma list from smile,random,kcenter,typiclust")
     ap.add_argument("--seeds", default="0,1,2,3,4")
     ap.add_argument("--budgets", default="4,8,12,16,20,24,30,40,50,75,100")
     ap.add_argument("--step", type=int, default=4, help="labels acquired per selection step")
@@ -172,8 +172,14 @@ def _select_in_child(code_dir, strategy, feats, k, seed, n_items, kw):
     interact with torch/CUDA thread pools or forked DataLoader workers of the training process."""
     if code_dir not in sys.path:
         sys.path.insert(0, code_dir)
-    import smile_core as sc
-    local, info = sc.select_batch(strategy, feats, k, seed=seed, n_items=n_items, **kw)
+    if strategy == "typiclust":                  # optional literature baseline (typiclust.py, next to this file)
+        if HERE not in sys.path:
+            sys.path.insert(0, HERE)
+        import typiclust
+        local, info = typiclust.select(feats, kw["labeled_feats"], k, seed=seed)
+    else:
+        import smile_core as sc
+        local, info = sc.select_batch(strategy, feats, k, seed=seed, n_items=n_items, **kw)
     keep = {kk: info[kk] for kk in ("embedding", "labels", "quota", "n_clusters") if kk in info}
     return np.asarray(local), keep
 
@@ -237,7 +243,9 @@ def run_one(args, strategy, run_seed, budgets, feats, meta, device, t_start, alp
     json.dump(dict(budgets=budgets, step=args.step, features="frozen ImageNet ResNet18 512-d (see features/*.json)"
                    if args.feature_weights == "imagenet" else "RANDOM-INIT ResNet18 (smoke test only)",
                    selection="steps of `step` from the remaining pool; train+eval only at budgets",
-                   smile=dict(n_clusters="silhouette (2..10)", tsne_perplexity=cfg.tsne_perplexity, pca_dim=cfg.pca_dim)),
+                   smile=dict(n_clusters="silhouette (2..10)", tsne_perplexity=cfg.tsne_perplexity, pca_dim=cfg.pca_dim),
+                   **({"typiclust": "typiclust.py (Hacohen et al. ICML 2022 port; same frozen ResNet18 features)"}
+                      if strategy == "typiclust" else {})),
               open(os.path.join(run_dir, "bench_config.json"), "w"), indent=2)
 
     state_p = os.path.join(run_dir, "state.json")
@@ -273,6 +281,8 @@ def run_one(args, strategy, run_seed, budgets, feats, meta, device, t_start, alp
             t0 = time.time()
             kw = dict(n_clusters=None, max_clusters=cfg.smile_max_clusters, perplexity=cfg.tsne_perplexity,
                       pca_dim=cfg.pca_dim) if strategy == "smile" else {}
+            if strategy == "typiclust":
+                kw = dict(labeled_feats=feats[np.asarray(state.train_ids + state.val_ids, dtype=np.int64)])
             print(f"   step {si:02d}: selecting {k} of {len(ids)} ({strategy}) ...", flush=True)
             beat(args)
             local, info = select(strategy, feats[ids] if strategy != "random" else None, k,

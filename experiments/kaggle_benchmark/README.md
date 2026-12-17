@@ -10,6 +10,9 @@ Files:
 | `gate_eval.py` | label-free fixes for empty-GT false positives on saved checkpoints: image-level and component-level max-probability gate, Saerens prior-shift correction, FP heat-map diagnosis; tau chosen on the same pool dev set as A, never on test (`../../notebooks/kaggle_gate_cell.py`) |
 | `edge_check.py` | data-only check (CPU) whether the last image column (x = 255) is an image/mask artefact; motivated by `docs/results/gate_eval.md` (`../../notebooks/kaggle_edge_cell.py`) |
 | `edge_eval.py` | re-scores the saved checkpoints with the documented right-edge scan border (columns 254-255) excluded from prediction and GT, A = 50 frozen; plus a mirrored-border input diagnostic and FP location on empty-GT images (`docs/results/edge_artefact.md`, `../../notebooks/kaggle_edge_eval_cell.py`) |
+| `typiclust.py` | optional TypiClust arm (Hacohen et al., ICML 2022), port of the authors' selection rule on the same frozen ResNet18 features (`--strategies typiclust`) |
+| `ten_seed_stats.py` | 10-seed paired statistics on the `ign|50` scores: H1 Wilcoxon, H2 TOST ±0.01, paired bootstrap CIs (`docs/results/ten_seed_protocol.md`) |
+| `TEN_SEEDS.md` | run steps + GPU-time estimate for seeds 5-9 (`../../notebooks/kaggle_ten_seed.ipynb`) |
 | `summarize.py` | mean ± SD tables over seeds, paired deltas vs Random, all / non-empty / empty GT |
 | `../../notebooks/kaggle_smile_benchmark.ipynb` | the single Kaggle cell (same code as `../../notebooks/kaggle_smile_benchmark_cell.py`) |
 | `../../src/smile_core.py`, `../../src/al_pipeline.py` | the Phase-1 pipeline, copied unchanged from the project files (md5 `0cb0a39f…`, `f0199a88…`) |

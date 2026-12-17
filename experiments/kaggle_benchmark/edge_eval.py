@@ -105,6 +105,8 @@ def main():
     ap.add_argument("--cache_dir", default="/tmp/cache")
     ap.add_argument("--out_dir", required=True)
     ap.add_argument("--areas", default="0,50", help="A = 50 is frozen from postproc_eval.py; do not tune it here")
+    ap.add_argument("--stop_at", type=float, default=0.0,
+                    help="unix time; do not start another checkpoint after it (Kaggle 12 h limit). 0 = no limit")
     args = ap.parse_args()
     sys.path.insert(0, os.path.join(REPO, "src")); sys.path.insert(0, os.path.join(REPO, "baselines")); sys.path.insert(0, HERE)
     import torch
@@ -146,6 +148,9 @@ def main():
         out_p = os.path.join(args.out_dir, "models", f"{name}_r{r:02d}.json")
         if os.path.exists(out_p):
             continue
+        if args.stop_at and time.time() > args.stop_at:
+            print(f"[time] stop_at reached after {n - 1}/{len(cks)} checkpoints -> stopping; re-run to continue", flush=True)
+            break
         cfg_d = json.load(open(os.path.join(rd, "config.json")))
         cfg = alp.Config(**{k: (tuple(v) if k == "lr_decay_epochs" else v) for k, v in cfg_d.items() if k in cfg_fields})
         model = alp.build_unet(cfg)
@@ -173,13 +178,18 @@ def main():
         ref = hist[r]["test"]
         res["full_a0_vs_history_max_abs_diff"] = max(abs(res["test"]["full|0"]["all"][k] - ref[k])
                                                     for k in ("defect_f1_mean", "macro_f1_mean", "precision", "recall", "iou"))
-        json.dump(res, open(out_p, "w"))
+        json.dump(res, open(out_p + ".tmp", "w"))
+        os.replace(out_p + ".tmp", out_p)
         print(f"[{n}/{len(cks)}] {name} n={res['budget']}: F1 full {res['test']['full|0']['all']['defect_f1_mean']:.4f} "
               f"| ign {res['test']['ign|0']['all']['defect_f1_mean']:.4f} | clean {res['test']['clean|0']['all']['defect_f1_mean']:.4f} "
               f"| check vs history {res['full_a0_vs_history_max_abs_diff']:.1e} | {time.time() - t0:.0f}s", flush=True)
         del model
         alp.free()
-    summarize(args.out_dir, areas)
+    if all(os.path.exists(os.path.join(args.out_dir, "models", f"{os.path.basename(rd)}_r{int(re.search(r'round(\d+)', ck).group(1)):02d}.json"))
+           for rd, ck in cks):
+        summarize(args.out_dir, areas)
+    else:
+        print("not all checkpoints scored yet -> summary skipped (re-run to finish)")
 
 
 # ---------------------------------------------------------------------------- summary
@@ -207,7 +217,9 @@ def summarize(out_dir, areas):
     idx = {(m["strategy"], m["seed"], m["budget"]): m for m in M}
     strategies = sorted({m["strategy"] for m in M}, key=lambda s: (s != "smile", s))
     seeds = sorted({m["seed"] for m in M}); budgets = sorted({m["budget"] for m in M})
-    g = lambda s, k, b, key, sub, met: idx[(s, k, b)]["test"][key][sub].get(met)
+    g = lambda s, k, b, key, sub, met: idx[(s, k, b)]["test"][key][sub].get(met) if (s, k, b) in idx else None
+    # paired tables only over seeds where SMILE and Random both have every budget (a session may hold other arms)
+    pseeds = [k for k in seeds if all((s, k, b) in idx for s in ("smile", "random") for b in budgets)]
     label = lambda key: {"full": "full image", "ign": "cols 254-255 ignored", "clean": "border mirrored + ignored"}[
         key.split("|")[0]] + f", A={key.split('|')[1]}"
     L = ["# Re-scoring the saved checkpoints with the right-edge border excluded (no retraining)", "",
@@ -226,7 +238,7 @@ def summarize(out_dir, areas):
             blob = sum((m["test"][key]["empty_gt"].get("empty_gt_any_fp_rate") or 0) >= 0.8 for m in ms_)
             L.append(f"| {s} | {label(key)} | {mean('all', 'defect_f1_mean'):.4f} | {mean('non_empty_gt', 'defect_f1_mean'):.4f} | "
                      f"{mean('all', 'iou'):.4f} | {mean('empty_gt', 'empty_gt_any_fp_rate'):.4f} | {blob}/{len(ms_)} |")
-    if "random" in strategies and "smile" in strategies:
+    if pseeds:
         L += ["", "## 2. Paired SMILE − Random (same seed), curve mean (mean over budgets, then mean ± SD over seeds)", "",
               "| variant | Δ per-image F1 (SMILE higher) | ... part from empty-GT imgs | ... part from non-empty imgs | Δ pooled IoU (SMILE higher) |",
               "|---|---|---|---|---|"]
@@ -234,7 +246,7 @@ def summarize(out_dir, areas):
             cell = []
             for sub, met in (("all", "defect_f1_mean"), ("empty_gt", "defect_f1_mean"), ("non_empty_gt", "defect_f1_mean"), ("all", "iou")):
                 per_seed = []
-                for k in seeds:
+                for k in pseeds:
                     d = []
                     for b in budgets:
                         a_, r_ = idx[("smile", k, b)]["test"][key][sub], idx[("random", k, b)]["test"][key][sub]
@@ -257,7 +269,7 @@ def summarize(out_dir, areas):
             cells = []
             for met in ("defect_f1_mean", "iou"):
                 for key in show:
-                    d = [g("smile", k, b, key, "all", met) - g("random", k, b, key, "all", met) for k in seeds]
+                    d = [g("smile", k, b, key, "all", met) - g("random", k, b, key, "all", met) for k in pseeds]
                     cells.append(f"{np.mean(d):+.4f} ± {np.std(d, ddof=1):.4f} ({sum(x > 0 for x in d)}/{len(d)})")
             L.append(f"| {b} | " + " | ".join(cells) + " |")
     pk = f"{PRIMARY[0]}|{PRIMARY[1]}"
