@@ -1,0 +1,20 @@
+{
+  "ignore_cols": [
+    254,
+    255
+  ],
+  "areas": [
+    0,
+    50
+  ],
+  "primary": [
+    "ign",
+    50
+  ],
+  "n_test": 500,
+  "n_empty_gt_full": 24,
+  "n_empty_gt_after_crop": 24,
+  "n_test_with_gt_in_border": 3,
+  "gt_px_in_border": 350,
+  "gt_px_total": 839613
+}
