@@ -1,6 +1,6 @@
 # Right-edge scan border: sources, analysis and the evaluation fix (Dec 16 2026)
 
-Status: analysis and code done. The re-scoring of the saved Version 1 checkpoints (`experiments/kaggle_benchmark/edge_eval.py`, Kaggle cell `notebooks/kaggle_edge_eval_cell.py`) has **not been run yet**, so this file has no new F1/IoU numbers. The results section will be filled in from `edge_eval_results.zip`.
+Status: analysis (Dec 16) and re-scoring (Dec 17) done. Results: `edge_eval.md`.
 
 Labels used below: **[source]** = stated in a cited document, **[measured]** = our own numbers (`edge_check.py`, run by Anurag on Kaggle on Dec 16), **[inferred]** = our reasoning, not verified.
 
@@ -72,4 +72,4 @@ Defect pixels in column 255: 52 of 4,591 masks (pool 49, test 3). No mask has a 
 
 ## 6. Results
 
-Pending: run `notebooks/kaggle_edge_eval_cell.py` on Kaggle (GPU, inputs: the dataset + the Version 1 benchmark output) and upload `edge_eval_results.zip`. Checks to do on arrival: `full`, A = 0 must reproduce `history.json` (the script prints the max abs diff), and `full`, A = 50 must reproduce `postproc/postproc_long.csv`.
+Run on Dec 17 2026; see `edge_eval.md`. Primary row (columns 254-255 ignored, A = 50): curve-mean Δ per-image F1 −0.0079 ± 0.0109 (SMILE higher 1/5), down from −0.0153 with the full image; Δ pooled IoU +0.0181 ± 0.0081 (5/5). The pre-registered `clean` rule is met, so evaluation-side exclusion is enough for the existing checkpoints.
