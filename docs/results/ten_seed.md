@@ -46,6 +46,41 @@ the H2 outcome.
 5. **SMILE varies more between seeds.** At 50 labels: SMILE F1 0.9249 ± 0.0212 vs Random 0.9435 ± 0.0055. At 100 labels:
    0.9293 ± 0.0168 vs 0.9479 ± 0.0033. For example, smile_rs5 drops to IoU 0.814 at 50 labels after 0.902 at 40.
 
+## Exploratory (post hoc, Dec 18): where the non-empty F1 gap comes from in seeds 5-9
+
+Not pre-registered. The 300 px size threshold was chosen after looking at the data. Input: raw per-image CSVs
+(full image, A = 0), seeds 5-9 only. The V1 per-image CSVs for seeds 0-4 exist only in the V1 Kaggle output.
+Script: `experiments/kaggle_benchmark/small_defect_split.py`; rows: `ten_seed/small_defect_split.csv`.
+
+Of the 476 non-empty test images, 36 have ≤ 300 defect px and 440 have more. Means over seeds 5-9:
+
+| budget | Δ F1 non-empty | from ≤ 300 px (36) | from > 300 px (440) | SMILE F1 ≤ 300 | Random F1 ≤ 300 |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| 4 | +0.0072 | −0.0025 | +0.0097 | 0.767 | 0.800 |
+| 24 | +0.0027 | −0.0004 | +0.0031 | 0.821 | 0.826 |
+| 30 | −0.0144 | −0.0121 | −0.0023 | 0.662 | 0.822 |
+| 50 | −0.0269 | −0.0222 | −0.0047 | 0.536 | 0.829 |
+| 100 | −0.0159 | −0.0116 | −0.0043 | 0.653 | 0.807 |
+| mean of 11 | −0.0039 | −0.0058 | +0.0019 | | |
+
+- On the > 300 px images there is no consistent difference: per-seed curve-mean Δ is −0.004 to +0.011, and the
+  Wilcoxon p is 0.81. The small-defect Δ is negative in 5/5 seeds (Wilcoxon p = 0.0625, the minimum for n = 5).
+- The small-defect loss is concentrated in two runs at a few budgets. smile_rs6 has small-defect F1 0.047 at
+  30 labels and 0.041 at 50, with 28 and 31 of the 36 images having **zero** predicted pixels; random_rs6 is at 0.840
+  at 50 labels. smile_rs9 has 0.331 at 50 (no zero-prediction images; the predictions are poor) and 0.424 at 100
+  (9 images with zero predictions). Both recover at 75 labels (0.762, 0.831). Across all Random runs from 30 labels
+  on, small-defect F1 stays between 0.74 and 0.84.
+- Labelled sets: at 100 labels SMILE has 0-3 small-defect (≤ 300 px) images, Random 7-12. smile_rs6 has **none** at
+  any budget up to 100. This fits the earlier finding that SMILE picks defect-heavy images (`empty_mask_check.md`).
+  It does not fully explain the collapse: smile_rs6 still has no small-defect labels at 75 labels and recovers there,
+  and smile_rs7/rs8 have 2 small-defect labels and do not collapse. Seed-level training instability is part of it.
+- Unknown under the primary scoring: A = 50 removes predicted blobs under 50 px, which may hit small defects
+  differently. Checking `ign|50` per image needs the checkpoints (Kaggle output), for all 10 seeds.
+
+How to use it: as a hypothesis-generating observation ("SMILE's label sets under-sample small defects; in 2 of 5
+new seeds the model then misses most small defects at mid budgets"), not as a confirmed mechanism or a claim that
+SMILE is equal to Random on large defects.
+
 ## How to state it (claim boundaries)
 
 - Supported: "Over 10 paired seeds, SMILE did not improve pooled-IoU AULC significantly (Δ +0.014, p = 0.084). Its
