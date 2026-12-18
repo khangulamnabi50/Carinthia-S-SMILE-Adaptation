@@ -79,15 +79,30 @@ SUMMARIES = {
 
 
 # ---------------------------------------------------------------------------- tests (pure numpy/scipy, unit-testable)
+TIE_TOL = 1e-12
+
+
+def has_ties_or_zeros(d, tol=TIE_TOL):
+    """True if any difference is ~0 or two |differences| are equal within tol (the exact null distribution
+    of the signed-rank statistic assumes neither)."""
+    a = np.sort(np.abs(np.asarray(d, float)))
+    return bool(len(a) and (a[0] <= tol or np.any(np.diff(a) <= tol)))
+
+
+def wilcoxon_method(d):
+    return "approx (ties/zeros)" if has_ties_or_zeros(d) else "exact"
+
+
 def wilcoxon_p(d, alternative="two-sided"):
+    """Exact signed-rank p when there are no ties/zeros; otherwise the normal approximation
+    (scipy default zero_method='wilcox', i.e. zeros dropped) and the caller flags it via wilcoxon_method()."""
     from scipy.stats import wilcoxon
     d = np.asarray(d, float)
-    if np.all(d == 0):
+    if np.all(np.abs(d) <= TIE_TOL):
         return 1.0
-    try:
-        return float(wilcoxon(d, alternative=alternative, method="exact").pvalue)
-    except (ValueError, TypeError):        # ties/zeros -> scipy falls back
-        return float(wilcoxon(d, alternative=alternative).pvalue)
+    if has_ties_or_zeros(d):
+        return float(wilcoxon(d, alternative=alternative, method="approx").pvalue)
+    return float(wilcoxon(d, alternative=alternative, method="exact").pvalue)
 
 
 def t_ci(d, level=0.95):
@@ -135,7 +150,10 @@ def compare(d):
     d = np.asarray(d, float)
     return dict(n=len(d), mean=float(d.mean()), sd=float(d.std(ddof=1)), wins=int((d > 0).sum()),
                 losses=int((d < 0).sum()), t_ci95=t_ci(d), boot_ci95=boot_ci(d), wilcoxon_p=wilcoxon_p(d),
-                tost_t_p=tost_t(d), tost_wilcoxon_p=tost_wilcoxon(d), t_ci90=t_ci(d, 0.90))
+                tost_t_p=tost_t(d), tost_wilcoxon_p=tost_wilcoxon(d), t_ci90=t_ci(d, 0.90),
+                wilcoxon_method=wilcoxon_method(d),
+                tost_wilcoxon_method=("approx (ties/zeros)" if has_ties_or_zeros(d + MARGIN) or has_ties_or_zeros(d - MARGIN)
+                                      else "exact"))
 
 
 # ---------------------------------------------------------------------------- main
@@ -221,6 +239,9 @@ def main():
             rf, ri = res[f"{a} - {b} | {set_name} | budget {bud} f1"], res[f"{a} - {b} | {set_name} | budget {bud} iou"]
             L.append(f"| {bud} | {f4(rf['mean'])} ({rf['wins']}/{rf['n']}) | {ci(rf['boot_ci95'])} | {rf['wilcoxon_p']:.4f} | "
                      f"{f4(ri['mean'])} ({ri['wins']}/{ri['n']}) | {ci(ri['boot_ci95'])} | {ri['wilcoxon_p']:.4f} |")
+    approx = [k for k, r in res.items() if r["wilcoxon_method"] != "exact" or r["tost_wilcoxon_method"] != "exact"]
+    L += ["", f"Wilcoxon p-values: exact unless ties/zeros; normal approximation used for {len(approx)} of {len(res)} comparisons"
+              + (": " + "; ".join(approx) if approx else ".")]
     L += ["", "Per-budget p-values are descriptive (22 tests per pair, no correction). Test set is in-distribution only. "
               "With n = 5 seeds the smallest two-sided exact Wilcoxon p is 0.0625; with n = 10 it is 0.0020."]
     open(os.path.join(args.out_dir, "stats.md"), "w").write("\n".join(L) + "\n")
