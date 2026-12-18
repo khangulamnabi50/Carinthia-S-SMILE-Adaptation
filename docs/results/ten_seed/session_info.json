@@ -1,0 +1,28 @@
+{
+  "env_now": {
+    "torch": "2.11.0+cu130",
+    "torchvision": "0.26.0+cu130",
+    "numpy": "2.1.3",
+    "sklearn": "1.6.1",
+    "scipy": "1.16.3",
+    "atomai": "0.8.1",
+    "python": "3.13.16"
+  },
+  "env_diff_vs_v1": {},
+  "arm": "core",
+  "strategies": "smile,random",
+  "seeds": "5,6,7,8,9",
+  "status": {
+    "smile_rs5": "done",
+    "random_rs5": "done",
+    "smile_rs6": "done",
+    "random_rs6": "done",
+    "smile_rs7": "done",
+    "random_rs7": "done",
+    "smile_rs8": "done",
+    "random_rs8": "done",
+    "smile_rs9": "done",
+    "random_rs9": "done"
+  },
+  "hours": 9.72
+}
