@@ -62,8 +62,8 @@ Curve mean (11 budgets), 10 seeds, mean ± SD:
 | pixel precision | 0.796 ± 0.109 | 0.827 ± 0.040 | −0.031 ± 0.102 | 5/10 | 0.43 |
 | image detect rate | 0.829 ± 0.150 | 0.943 ± 0.037 | −0.114 ± 0.158 | 1/10 | 0.0098 |
 
-Reading: the deficit is a **recall / miss** problem, not precision. Precision is similar (SMILE higher at 8-16 and
-100 labels).
+Reading: on average the deficit is a **recall / miss** problem; mean precision is similar (SMILE higher at 8-16 and
+100 labels). One exception (section 5): smile_rs3 over-segments small defects at 30-75 labels.
 
 ## 4. Where it comes from (exploratory, threshold chosen after looking)
 
@@ -74,6 +74,31 @@ Reading: the deficit is a **recall / miss** problem, not precision. Precision is
 - Collapse is not explained by the count of small labels alone: smile_rs4 has 0 small labels up to 40 and does not
   collapse; smile_rs6 recovers at 75 labels with 0 small labels. Seed-level training instability is part of it.
 - On large images SMILE is on par or slightly higher (curve-mean Δ +0.0022 ± 0.0044, 7/10, p = 0.19).
+
+## 5. Additions after cross-checking an external analysis (Dec 19, all descriptive, from the same zip)
+
+- **Exact split of the all-500 Δ** (10-seed curve mean, SMILE − Random, group mean Δ × group share):
+  small 36/500 × (−0.1210) = −0.00871; large 440/500 × (+0.0022) = +0.00195; empty 24/500 × (−0.0087) = −0.00042;
+  sum −0.00718 = the all-500 Δ. The small images carry more than the whole net gap; large images partly offset it.
+  The empty-image term comes from 4 seeds (3, 6, 8 non-zero, 1 tiny) and uses the both-empty = 1 convention.
+- **Scoring sensitivity of C1.** Under `ign|0` (no 50 px filter), seeds 0-4 Δ = −0.058, −0.340, −0.037, −0.090,
+  **+0.004** -> SMILE lower in 4/5, one-sided exact p = 0.0625. C1 holds under the pre-registered `ign|50` scoring
+  only; report both.
+- **Cost of the 50 px filter on small defects.** Small test images whose prediction is non-empty at `ign|0` but
+  removed to 0 px by A = 50: SMILE 363 image-model cases, Random 115 (of 3,960 each). Mean small-image F1 lost to the
+  filter: SMILE 0.047, Random 0.0165, i.e. −0.031 of the −0.121 small Δ (matches `ign|0` −0.090 vs `ign|50` −0.121).
+  2 of the 36 small test images have GT < 50 px (17 and 46 px), so a correct prediction there is removed by
+  construction. A = 50 was tuned on the dev set for overall F1, not for small defects: a limitation to state.
+- **Over-segmentation failure (smile_rs3).** Small-image pixel precision 0.45 / 0.21 / 0.19 / 0.56 at 30 / 40 / 50 / 75
+  labels with recall 0.92-0.96 (e.g. 15,541 FP px vs 4,302 GT px at 40). FPs are spread over many images (largest
+  single image 1,114 px). Zero FP on empty images at 30-75; at 100 labels 1,441 FP px on 13/24 empty images. Random rs3
+  precision 0.85-0.94 at the same budgets. So SMILE shows two failure modes: missed small defects (several seeds)
+  and, in one seed, bloated small-defect masks.
+- **Per test image** (mean over 110 models per arm, ign|50): id 2465 (17 px) F1 0 for both (no model predicts it even
+  at ign|0: 108/110 Random, 107/110 SMILE zero px); id 4564 (56 px) Random 0.616 vs SMILE 0.328 (zero px: 31 vs 58
+  models; at ign|0 0 vs 9, so 49 SMILE and 31 Random cases are filter removals).
+- Not used as evidence: dropping seeds 1 and 6 (8/8 negative, p = 0.0078) is an outcome-based exclusion; per
+  (seed, budget) pair counts and Spearman correlations pooled over budgets treat dependent models as independent.
 
 ## Claim boundaries
 
