@@ -63,7 +63,8 @@ def parse_args():
     ap.add_argument("--mask_key", default="masks")
     ap.add_argument("--cache_dir", default="/tmp/cache")
     ap.add_argument("--out_root", required=True)
-    ap.add_argument("--strategies", default="smile,random", help="comma list from smile,random,kcenter,typiclust")
+    ap.add_argument("--strategies", default="smile,random",
+                    help="comma list from smile,random,kcenter,typiclust + v2 arms smile6x4,smilehyb,smilelocal")
     ap.add_argument("--seeds", default="0,1,2,3,4")
     ap.add_argument("--budgets", default="4,8,12,16,20,24,30,40,50,75,100")
     ap.add_argument("--step", type=int, default=4, help="labels acquired per selection step")
@@ -82,7 +83,15 @@ def parse_args():
     ap.add_argument("--watchdog_min", type=float, default=15.0,
                     help="print all thread stacks if nothing is printed for this long (diagnosis only)")
     ap.add_argument("--limit_images", type=int, default=0, help="smoke tests only: use the first N images")
+    ap.add_argument("--deadline", type=float, default=0.0,
+                    help="unix time: do not start a training that would end after it (0 = only --time_limit_h)")
+    ap.add_argument("--tag", default="", help="suffix for env_versions / last_session_status (parallel workers)")
+    ap.add_argument("--features_only", action="store_true",
+                    help="compute/load the features the strategies need, then exit (run before parallel workers)")
     return ap.parse_args()
+
+
+V2_SMILE_ARMS = ("smile6x4", "smilehyb", "smilelocal")     # v2_arms.py; docs/results/v2_protocol.md
 
 
 # ----------------------------------------------------------------------------- data
@@ -102,13 +111,17 @@ def prepare_cache(args, smile_core):
 
 
 # ----------------------------------------------------------------------------- features
-def resnet18_features(meta, out_root, weights: str, device, batch: int = 64) -> np.ndarray:
+def resnet18_features(meta, out_root, weights: str, device, batch: int = 64, pool: str = "avg") -> np.ndarray:
+    """pool="avg": V1 features (torchvision default global average pool). pool="max": v2 SMILE-Local, the same
+    network and preprocessing with avgpool replaced by AdaptiveMaxPool2d(1) (max over the 7x7 layer4 map)."""
     import torch
     import torch.nn.functional as F
     import torchvision
 
     os.makedirs(os.path.join(out_root, "features"), exist_ok=True)
     tag = "resnet18_imagenet" if weights == "imagenet" else "resnet18_RANDOMINIT_test_only"
+    if pool == "max":
+        tag += "_maxpool"
     fp, jp = (os.path.join(out_root, "features", tag + s) for s in (".npy", ".json"))
     if os.path.exists(fp) and os.path.exists(jp):
         f = np.load(fp)
@@ -120,6 +133,8 @@ def resnet18_features(meta, out_root, weights: str, device, batch: int = 64) -> 
         torch.manual_seed(0)
     net = torchvision.models.resnet18(weights=w)
     net.fc = torch.nn.Identity()
+    if pool == "max":
+        net.avgpool = torch.nn.AdaptiveMaxPool2d(1)
     net.eval().to(device)
     mean = torch.tensor([0.485, 0.456, 0.406], device=device).view(1, 3, 1, 1)
     std = torch.tensor([0.229, 0.224, 0.225], device=device).view(1, 3, 1, 1)
@@ -147,7 +162,8 @@ def resnet18_features(meta, out_root, weights: str, device, batch: int = 64) -> 
     np.save(fp, feats)
     json.dump(dict(model="torchvision resnet18", weights=str(w) if w else "random-init (TEST ONLY)",
                    torchvision=torchvision.__version__, input="gray uint8/255 -> bilinear 224x224 (antialias) "
-                   "-> repeat 3ch -> ImageNet mean/std", output="global avg pool, 512-d (fc removed)",
+                   "-> repeat 3ch -> ImageNet mean/std", output=("global avg pool" if pool == "avg" else "global MAX pool over the 7x7 layer4 map")
+                   + ", 512-d (fc removed)",
                    n=n, seconds=round(time.time() - t0, 1)), open(jp, "w"), indent=2)
     print(f"[features] {tag}: {feats.shape} in {time.time() - t0:.0f}s -> {fp}")
     del net
@@ -172,6 +188,16 @@ def _select_in_child(code_dir, strategy, feats, k, seed, n_items, kw):
     interact with torch/CUDA thread pools or forked DataLoader workers of the training process."""
     if code_dir not in sys.path:
         sys.path.insert(0, code_dir)
+    if strategy in V2_SMILE_ARMS:                # v2 protocol arms (v2_arms.py, next to this file)
+        if HERE not in sys.path:
+            sys.path.insert(0, HERE)
+        import v2_arms
+        kw = dict(kw)
+        n_random = kw.pop("n_random", 0)
+        local, info = v2_arms.select(strategy, feats, k, seed, kw, n_random=n_random)
+        keep = {kk: info[kk] for kk in ("embedding", "labels", "quota", "n_clusters", "n_random", "random_local")
+                if kk in info}
+        return np.asarray(local), keep
     if strategy == "typiclust":                  # optional literature baseline (typiclust.py, next to this file)
         if HERE not in sys.path:
             sys.path.insert(0, HERE)
@@ -229,8 +255,11 @@ def predict_test(alp, model, X, test, device, amp):
     return np.concatenate(out)
 
 
-def run_one(args, strategy, run_seed, budgets, feats, meta, device, t_start, alp, sc, segm, select):
+def run_one(args, strategy, run_seed, budgets, feats, meta, device, t_start, alp, sc, segm, select, feats_max=None):
     import torch
+    if strategy == "smilelocal":
+        assert feats_max is not None, "smilelocal needs the max-pool features"
+        feats = feats_max
     run_dir = os.path.join(args.out_root, "runs", f"{strategy}_rs{run_seed}")
     os.makedirs(run_dir, exist_ok=True)
     cfg = alp.Config(pkl_path=args.data, cache_dir=args.cache_dir, run_dir=run_dir, n_test=args.n_test,
@@ -245,7 +274,12 @@ def run_one(args, strategy, run_seed, budgets, feats, meta, device, t_start, alp
                    selection="steps of `step` from the remaining pool; train+eval only at budgets",
                    smile=dict(n_clusters="silhouette (2..10)", tsne_perplexity=cfg.tsne_perplexity, pca_dim=cfg.pca_dim),
                    **({"typiclust": "typiclust.py (Hacohen et al. ICML 2022 port; same frozen ResNet18 features)"}
-                      if strategy == "typiclust" else {})),
+                      if strategy == "typiclust" else {}),
+                   **({"v2_arm": {"smile6x4": "SMILE with fixed n_clusters=6 (authors' SMILE.py), k=4 per step",
+                                  "smilehyb": "per step r=floor((n0+k)/4)-floor(n0/4) uniform random + k-r SMILE",
+                                  "smilelocal": "SMILE on max-pooled ResNet18 layer4 features "
+                                                "(features/resnet18_imagenet_maxpool.*)"}[strategy],
+                       "protocol": "docs/results/v2_protocol.md"} if strategy in V2_SMILE_ARMS else {})),
               open(os.path.join(run_dir, "bench_config.json"), "w"), indent=2)
 
     state_p = os.path.join(run_dir, "state.json")
@@ -280,7 +314,10 @@ def run_one(args, strategy, run_seed, budgets, feats, meta, device, t_start, alp
             ids = state.unlabeled.copy()                       # feature row i <-> ids[i]
             t0 = time.time()
             kw = dict(n_clusters=None, max_clusters=cfg.smile_max_clusters, perplexity=cfg.tsne_perplexity,
-                      pca_dim=cfg.pca_dim) if strategy == "smile" else {}
+                      pca_dim=cfg.pca_dim) if strategy in ("smile",) + V2_SMILE_ARMS else {}
+            if strategy == "smilehyb":
+                import v2_arms
+                kw["n_random"] = v2_arms.hybrid_n_random(state.n_labeled, k)
             if strategy == "typiclust":
                 kw = dict(labeled_feats=feats[np.asarray(state.train_ids + state.val_ids, dtype=np.int64)])
             print(f"   step {si:02d}: selecting {k} of {len(ids)} ({strategy}) ...", flush=True)
@@ -292,17 +329,21 @@ def run_one(args, strategy, run_seed, budgets, feats, meta, device, t_start, alp
             np.savez_compressed(os.path.join(run_dir, f"selection_step{si:03d}.npz"), selected_abs=new_abs,
                                 selected_local=local, n_unlabeled=len(ids),
                                 embedding=info.get("embedding", np.empty((0, 2))).astype(np.float32),
-                                labels=info.get("labels", np.empty(0)))
+                                labels=info.get("labels", np.empty(0)),
+                                **({"n_random": info["n_random"], "random_local": info["random_local"]}
+                                   if "n_random" in info else {}))
             state.reveal(new_abs, cfg.val_frac, np.random.default_rng(args.split_seed + 7919 * (si + 1) + 100003 * run_seed))
             state.save(state_p)
             extra = f" k={info['n_clusters']} quota={info['quota'].tolist()}" if "n_clusters" in info else ""
+            if "n_random" in info:
+                extra += f" random={info['n_random']}"
             print(f"   step {si:02d}: +{k} -> {state.n_labeled} labeled ({time.time() - t0:.1f}s){extra}", flush=True)
 
         # ---------------- time guard (before the expensive part)
         last = [h.get("train_seconds", 0) for h in state.history]
         est = 1.3 * (last[-1] if last else 600) + 60
         elapsed = time.time() - t_start
-        if elapsed + est > args.time_limit_h * 3600:
+        if elapsed + est > args.time_limit_h * 3600 or (args.deadline and time.time() + est > args.deadline):
             print(f"[time] {elapsed / 3600:.2f} h used, next training needs ~{est / 60:.0f} min -> stopping cleanly. "
                   "Re-run (with this output as input) to continue.")
             return "paused"
@@ -358,7 +399,7 @@ def main():
             vers[m] = __import__(m).__version__
         except Exception as e:  # noqa: BLE001
             vers[m] = f"unavailable ({type(e).__name__})"
-    json.dump(vers, open(os.path.join(args.out_root, "env_versions.json"), "w"), indent=2)
+    json.dump(vers, open(os.path.join(args.out_root, f"env_versions{args.tag}.json"), "w"), indent=2)
     print("env:", vers)
 
     meta = prepare_cache(args, sc)
@@ -367,9 +408,14 @@ def main():
     if not args.limit_images and meta["n"] == 4591:
         assert len(pool) == 4091 and len(test) == 500
 
-    feats = resnet18_features(meta, args.out_root, args.feature_weights, device)
-    budgets = sorted({int(v) for v in args.budgets.split(",") if v})
     strategies = [s.strip() for s in args.strategies.split(",") if s.strip()]
+    feats = resnet18_features(meta, args.out_root, args.feature_weights, device)
+    feats_max = (resnet18_features(meta, args.out_root, args.feature_weights, device, pool="max")
+                 if "smilelocal" in strategies else None)
+    if args.features_only:
+        print("features ready -> exit (--features_only)")
+        return
+    budgets = sorted({int(v) for v in args.budgets.split(",") if v})
     seeds = [int(s) for s in args.seeds.split(",") if s != ""]
     print(f"budgets {budgets} | step {args.step} | strategies {strategies} | seeds {seeds}")
 
@@ -378,7 +424,7 @@ def main():
     beat(args)
     for seed in seeds:                       # seed-major order: a cut-off session still leaves PAIRED runs
         for strat in strategies:
-            st = run_one(args, strat, seed, budgets, feats, meta, device, t_start, alp, sc, segm, select)
+            st = run_one(args, strat, seed, budgets, feats, meta, device, t_start, alp, sc, segm, select, feats_max)
             status[f"{strat}_rs{seed}"] = st
             if st == "paused":
                 break
@@ -386,7 +432,7 @@ def main():
             break
     select.close()
     faulthandler.cancel_dump_traceback_later()
-    json.dump(status, open(os.path.join(args.out_root, "last_session_status.json"), "w"), indent=2)
+    json.dump(status, open(os.path.join(args.out_root, f"last_session_status{args.tag}.json"), "w"), indent=2)
     print("\nstatus:", status)
     print(f"total {(time.time() - t_start) / 3600:.2f} h")
 
