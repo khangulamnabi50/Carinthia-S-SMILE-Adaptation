@@ -130,7 +130,7 @@ if not os.path.exists(f"{OUT}/features/avg_recompute_check.json"):
     sh_ok([sys.executable, f"{B}/bench.py", "--data", pk[0], "--cache_dir", CACHE, "--out_root", "/tmp/featcheck",
            "--strategies", "smile", "--features_only"])
     a = numpy.load(f"{OUT}/features/resnet18_imagenet.npy"); b = numpy.load("/tmp/featcheck/features/resnet18_imagenet.npy")
-    json.dump(dict(max_abs_diff=float(numpy.abs(a - b).max()), allclose_1e-3=bool(numpy.allclose(a, b, rtol=1e-3, atol=1e-4))),
+    json.dump(dict(max_abs_diff=float(numpy.abs(a - b).max()), allclose_rtol1e3=bool(numpy.allclose(a, b, rtol=1e-3, atol=1e-4))),
               open(f"{OUT}/features/avg_recompute_check.json", "w"))
 feat_info["avg_recompute_check"] = json.load(open(f"{OUT}/features/avg_recompute_check.json"))
 print("features:", feat_info)
