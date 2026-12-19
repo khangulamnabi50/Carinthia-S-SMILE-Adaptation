@@ -17,6 +17,8 @@ Differences from the authors' setting (disclose in the paper):
     self-supervised features. Same features for every strategy keeps the comparison about the selection rule.
   * exact NN with numpy instead of faiss (same result up to ties); KMeans gets a fixed random_state and n_init=10
     (the authors use sklearn defaults without a seed).
+  * arithmetic in float64 (features are cast before L2 normalisation; the authors keep float32), and the labelled
+    count per cluster is computed with np.bincount over the labelled rows (same counts as the authors' loop);
   * guards the authors' code does not need on CIFAR: a cluster whose members are all labelled is skipped, and a
     cluster with a single unlabelled member returns that member (K would be 0).
 Pure numpy + sklearn, no torch: runs in bench.py's spawned selection process.

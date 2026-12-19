@@ -78,7 +78,9 @@ Per run (= arm × seed) quantities:
 
 **Validity check (run is invalid if it fails):** the re-scored comparators must reproduce the committed `edge_eval`
 values (`ign|50`, all 500 images, F1 and pooled IoU) for all 220 models with max |diff| < 5e-3, and every arm must
-have all 11 budgets for all 10 seeds. The max diff is reported. Further hard checks: Hybrid random counts equal ⌊n/4⌋
+have all 11 budgets for all 10 seeds. The max diff is reported. Every per-image csv must hold exactly the 500 test
+ids once, one budget equal to that round's `history.json` entry, and a sidecar md5 equal to the checkpoint on disk;
+any other csv is listed as invalid, makes the run invalid, and is re-scored on the next session (amendment 2). Further hard checks: Hybrid random counts equal ⌊n/4⌋
 at every budget; SMILE-6x4 used 6 clusters in every step; the recomputed avg-pool features equal the V1 array
 (reported; the V1 array is used either way).
 
@@ -93,7 +95,7 @@ their label sets differ.
 | **G (guard)** | `iou_aulc` 4-50, ign\|50 | arm − Random | non-inferiority, margin 0.01: lower bound of the one-sided 95 % paired-t interval (= lower end of the 90 % two-sided CI) > −0.01 | must hold |
 | G2 (trade-off) | `iou_aulc` 4-50, ign\|50 | arm − SMILE | same non-inferiority test | "without losing IoU vs SMILE" only if met |
 | S1 | `small_f1`, ign\|50 | arm − Random | exact Wilcoxon two-sided; gap closure = 1 − mean(arm − Random)/mean(SMILE − Random), paired bootstrap 95 % CI | Holm over the 4 arms; descriptive |
-| S2 | `small_f1`, ign\|50 | arm − Random | TOST equivalence, margin ±0.03 (≈ ¼ of the current −0.121 gap), paired t | "no longer different from Random" only if TOST p < 0.05 |
+| S2 | `small_f1`, ign\|50 | arm − Random | TOST equivalence, margin ±0.03 (≈ ¼ of the current −0.121 gap), paired t | Holm over the 4 arms (amendment 2); "no longer different from Random" only if Holm-adjusted TOST p < 0.05 |
 | S3 | `iou_aulc`, all-500 F1 curve mean, IoU curve mean | arm − Random and arm − SMILE | mean ± SD, wins, paired-t and bootstrap 95 % CI (10,000, rng 12345), exact Wilcoxon two-sided | descriptive, no correction |
 | Sens. | P repeated with ign\|0 | arm − SMILE | as P | if the P decision differs, the claim is labelled "ign\|50 only" |
 
@@ -106,7 +108,11 @@ real but modest improvement may not reach this; that outcome is reported as "not
 The guard is against Random, not SMILE: SMILE's IoU AULC advantage over Random was not significant (H1, +0.0137 ±
 0.0238, p 0.084), so an arm that moves toward Random could fail a vs-SMILE guard by that non-significant amount alone.
 G2 reports that trade-off separately.
-*Closes the gap to Random* additionally needs S2 (TOST) significant. Everything else is descriptive. TypiClust is in
+*Closes the gap to Random* additionally needs S2 (TOST) significant after Holm. G is not corrected across arms: it
+is a safety condition that must hold **in addition** to P (an intersection-union rule), so requiring it can only make
+a positive decision rarer. Gap closure (S1) is descriptive and is reported as "not estimable" when
+|mean(SMILE − Random)| < 0.02 or the bootstrap 95 % CI of that denominator includes 0; bootstrap resamples whose
+denominator has the wrong sign or |value| < 0.01 are dropped and counted in the table. Everything else is descriptive. TypiClust is in
 the P family (conservative); its main reading is S1/S3 against Random as a literature baseline.
 
 All four arms are reported, whatever their result. If an arm has fewer than 10 complete seeds, its row is marked
@@ -154,3 +160,4 @@ budget are written to `history.json`, so session 1 gives the true 2-GPU throughp
 | :--- | :--- | :--- |
 | 2026-12-19 | Protocol frozen | no (no v2 run exists) |
 | 2026-12-19 (same day, before any Kaggle run; found while testing `v2_stats.py` on synthetic numbers) | Guard G changed from "vs SMILE" to "vs Random"; the vs-SMILE IoU test kept as G2 (trade-off, reported) | no |
+| 2026-12-19 (amendment 2, before any Kaggle run; from an external code review) | S2 Holm-adjusted over the 4 arms; gap-closure "not estimable" rule; per-image csv integrity rule (500 ids, budget, checkpoint md5); atomic checkpoint / history writes in `bench.py`; TypiClust docstring discloses float64 + bincount | no |
