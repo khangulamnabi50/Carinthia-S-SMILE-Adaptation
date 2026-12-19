@@ -6,7 +6,7 @@ v2_long.csv (one row per model; arms + the re-scored SMILE / Random comparators)
   G  (guard)    pooled-IoU AULC 4-50 (ign|50), arm - Random, lower end of the 90 % two-sided paired-t CI > -0.01
   G2 (trade-off) same vs SMILE; "without losing IoU vs SMILE" only if G2 also holds
   S1            small F1, arm - Random, exact two-sided Wilcoxon, Holm over 4 arms; gap closure + bootstrap CI
-  S2            small F1, arm - Random, TOST equivalence +-0.03 (paired t)
+  S2            small F1, arm - Random, TOST equivalence +-0.03 (paired t), Holm over 4 arms (amendment 2)
   S3            descriptive: IoU AULC, all-500 F1 / IoU curve means, small recall / precision, collapses
   Sens          P with ign|0
 Decision: "reduces SMILE's small-defect deficit" = P (Holm) < 0.05 and G; "closes the gap to Random" = that + S2.
@@ -80,15 +80,23 @@ def diff(R, a, b, qty, seeds=SEEDS):
     return ss, np.array([R[(a, k)][qty] - R[(b, k)][qty] for k in ss])
 
 
+GAP_MIN = 0.02          # amendment 2: closure ratio only if |mean(SMILE - Random)| >= 0.02 and its bootstrap CI excludes 0
+
+
 def gap_closure(R, arm, seeds):
-    """1 - mean(arm - Random) / mean(SMILE - Random) on small F1, with a paired bootstrap 95 % CI over seeds."""
+    """1 - mean(arm - Random) / mean(SMILE - Random) on small F1, with a paired bootstrap 95 % CI over seeds.
+    Returns None ("not estimable") if the denominator is small or its own bootstrap CI includes 0. Bootstrap resamples
+    whose denominator has the wrong sign or |den| < GAP_MIN / 2 are counted and reported, not silently dropped."""
     ar = np.array([R[(arm, k)]["small_f1_a50"] - R[("random", k)]["small_f1_a50"] for k in seeds])
     sr = np.array([R[("smile", k)]["small_f1_a50"] - R[("random", k)]["small_f1_a50"] for k in seeds])
-    est = float(1 - ar.mean() / sr.mean()) if sr.mean() != 0 else float("nan")
     idx = np.random.default_rng(BOOT_SEED).integers(0, len(seeds), size=(N_BOOT, len(seeds)))
     den = sr[idx].mean(1)
-    bs = 1 - ar[idx].mean(1) / np.where(den == 0, np.nan, den)
-    return est, (float(np.nanquantile(bs, 0.025)), float(np.nanquantile(bs, 0.975)))
+    den_ci = (float(np.quantile(den, 0.025)), float(np.quantile(den, 0.975)))
+    if abs(sr.mean()) < GAP_MIN or den_ci[0] <= 0 <= den_ci[1]:
+        return None
+    ok = (np.sign(den) == np.sign(sr.mean())) & (np.abs(den) >= GAP_MIN / 2)
+    bs = 1 - ar[idx].mean(1)[ok] / den[ok]
+    return float(1 - ar.mean() / sr.mean()), (float(np.quantile(bs, 0.025)), float(np.quantile(bs, 0.975))), int((~ok).sum())
 
 
 def main():
@@ -118,7 +126,7 @@ def main():
         for arm, ph in zip(ARMS, holm(ps)):
             res["arms"][arm][f"P_a{a}"]["p_holm"] = ph
     # ---- G, S1, S2, S3
-    s1 = []
+    s1, s2 = [], []
     for arm in ARMS:
         A = res["arms"][arm]
         for gk, ref in (("G", "random"), ("G2", "smile")):
@@ -132,6 +140,7 @@ def main():
         A["S1"] = dict(delta=d.tolist(), mean=float(d.mean()) if len(d) else None, wins=int((d > 0).sum()), p_two_sided=p,
                        gap_closure=gap_closure(R, arm, ss) if len(ss) > 2 and comp_ok else None)
         A["S2"] = dict(tost_p=tost_t(d, S2_MARGIN) if len(d) > 2 else None, margin=S2_MARGIN)
+        s2.append(A["S2"]["tost_p"] if complete[arm] and comp_ok and A["S2"]["tost_p"] is not None else 1.0)
         A["S3"] = {}
         for ref in ("smile", "random"):
             for qty in ("iou_aulc_a50", "f1_all_a50", "iou_cm_a50", "recall_small_a50", "precision_small_a50",
@@ -144,12 +153,16 @@ def main():
         A["decision"] = dict(
             reduces_deficit=bool(ok and pa["p_holm"] < ALPHA and A["G"]["met"]),
             no_iou_loss_vs_smile=bool(ok and A["G2"]["met"]),
-            closes_gap=bool(ok and pa["p_holm"] < ALPHA and A["G"]["met"] and (A["S2"]["tost_p"] or 1) < ALPHA),
+            closes_gap=False,                     # set after the S2 Holm step below
             ign0_agrees=bool((A["P_a0"]["p_holm"] < ALPHA) == (pa["p_holm"] < ALPHA)),
             status="complete" if ok else ("INCOMPLETE - not the pre-registered analysis" if not complete[arm] or not comp_ok
                                           else "INVALID (validity check failed)"))
     for arm, ph in zip(ARMS, holm(s1)):
         res["arms"][arm]["S1"]["p_holm"] = ph
+    for arm, ph in zip(ARMS, holm(s2)):
+        A = res["arms"][arm]
+        A["S2"]["p_holm"] = ph
+        A["decision"]["closes_gap"] = bool(A["decision"]["reduces_deficit"] and ph < ALPHA)
 
     # ---- tables
     L = ["# v2 results (protocol: docs/results/v2_protocol.md)", ""]
@@ -179,18 +192,19 @@ def main():
     L += ["", "## Pre-registered decisions", "",
           "| arm | P: Δ small F1 vs SMILE (wins) | P one-sided p | P Holm | G: Δ IoU AULC vs Random (90 % t lower) | G met | "
           "G2: Δ IoU AULC vs SMILE (90 % t lower) | G2 met | "
-          "S1: Δ small F1 vs Random (wins), Holm p | gap closure [95 % CI] | S2 TOST ±0.03 p | ign\\|0 P Holm | reduces deficit | closes gap | status |",
+          "S1: Δ small F1 vs Random (wins), Holm p | gap closure [95 % CI] | S2 TOST ±0.03 p (Holm) | ign\\|0 P Holm | reduces deficit | closes gap | status |",
           "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     f = lambda x, n=4: "n/a" if x is None else f"{x:+.{n}f}"
     for arm in ARMS:
         A = res["arms"][arm]
         P, G, G2, S1, S2, P0, D = A["P_a50"], A["G"], A["G2"], A["S1"], A["S2"], A["P_a0"], A["decision"]
         gc = S1["gap_closure"]
-        tp_s = "n/a" if S2["tost_p"] is None else f"{S2['tost_p']:.4f}"
+        tp_s = "n/a" if S2["tost_p"] is None else f"{S2['tost_p']:.4f} ({S2['p_holm']:.4f})"
         L.append(f"| {LABEL[arm]} | {f(P['mean'])} ({P['wins']}/{len(P['seeds'])}) | {P['p_one_sided']:.4f} | {P['p_holm']:.4f} | "
                  f"{f(G['mean'])} ({f(G['t90_lower'])}) | {'yes' if G['met'] else 'no'} | "
                  f"{f(G2['mean'])} ({f(G2['t90_lower'])}) | {'yes' if G2['met'] else 'no'} | {f(S1['mean'])} ({S1['wins']}/{len(S1['delta'])}), "
-                 f"{S1['p_holm']:.4f} | " + (f"{gc[0]:.2f} [{gc[1][0]:.2f}, {gc[1][1]:.2f}]" if gc else "n/a") +
+                 f"{S1['p_holm']:.4f} | " + (f"{gc[0]:.2f} [{gc[1][0]:.2f}, {gc[1][1]:.2f}]" + (f" ({gc[2]} resamples dropped)" if gc[2] else "")
+                    if gc else "not estimable") +
                  f" | {tp_s} | "
                  f"{P0['p_holm']:.4f} | {'**yes**' if D['reduces_deficit'] else 'no'} | {'**yes**' if D['closes_gap'] else 'no'} | {D['status']} |")
     L += ["", "## Secondary / descriptive (S3), seeds 0-9", "",

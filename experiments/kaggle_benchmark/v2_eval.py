@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import csv
 import glob
+import hashlib
 import json
 import os
 import re
@@ -47,6 +48,20 @@ def group(gt_px):
 def f1(tp, fp, fn):
     d = 2 * tp + fp + fn
     return 2 * tp / d if d > 0 else 1.0
+
+
+def md5(path):
+    h = hashlib.md5()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 22), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def csv_valid(P, test_ids, budget):
+    """A per-image csv is usable only if it has exactly the test images, once each, and one budget."""
+    return (len(P) == len(test_ids) and sorted(int(x["id"]) for x in P) == sorted(int(i) for i in test_ids)
+            and all(int(x["budget"]) == budget for x in P))
 
 
 def find_runs(roots, keep=COMPARATORS + ARMS):
@@ -84,7 +99,12 @@ def score(args):
     cfg_fields = {f.name for f in fields(alp.Config)}
     cks = [(n, rd, ck) for n, rd in sorted(runs.items()) for ck in sorted(glob.glob(os.path.join(rd, "unet_round*.pth")))]
     cks = cks[args.shard::args.n_shards]
-    todo = [c for c in cks if not os.path.exists(os.path.join(out, f"{c[0]}_r{int(re.search(r'round(\d+)', c[2]).group(1)):02d}.csv"))]
+    def done(name, ck):
+        p = os.path.join(out, f"{name}_r{int(re.search(r'round(\d+)', ck).group(1)):02d}")
+        if not (os.path.exists(p + ".csv") and os.path.exists(p + ".json")):
+            return False
+        return json.load(open(p + ".json")).get("ckpt_md5") == md5(ck)     # stale csv (other checkpoint) -> rescore
+    todo = [c for c in cks if not done(c[0], c[2])]
     print(f"[score {args.shard}/{args.n_shards}] {len(runs)} runs, {len(cks)} checkpoints in shard, {len(todo)} to do | "
           f"device {device}", flush=True)
     t0 = time.time()
@@ -100,7 +120,12 @@ def score(args):
         cfg = alp.Config(**{k: (tuple(v) if k == "lr_decay_epochs" else v) for k, v in cfg_d.items() if k in cfg_fields})
         model = alp.build_unet(cfg)
         model.load_state_dict(torch.load(ck, map_location="cpu"))
-        budget = {h["round"]: h["n_labeled"] for h in json.load(open(os.path.join(rd, "history.json")))}[r]
+        rounds = {h["round"]: h["n_labeled"] for h in json.load(open(os.path.join(rd, "history.json")))}
+        if r not in rounds:                       # checkpoint without a history entry: never scored
+            print(f"[score {args.shard}] {name} round {r}: not in history.json -> skipped", flush=True)
+            continue
+        budget = rounds[r]
+        ck_md5 = md5(ck)
         raw = predict(alp, model, X, test, device, cfg.amp)
         rows = []
         for k, i in enumerate(test):
@@ -113,6 +138,10 @@ def score(args):
         with open(p + ".tmp", "w", newline="") as fh:
             w = csv.DictWriter(fh, fieldnames=list(rows[0].keys())); w.writeheader(); w.writerows(rows)
         os.replace(p + ".tmp", p)
+        sp = p[:-4] + ".json"
+        json.dump(dict(ckpt=os.path.relpath(ck, os.path.dirname(os.path.dirname(rd))), ckpt_md5=ck_md5, n_rows=len(rows)),
+                  open(sp + ".tmp", "w"))
+        os.replace(sp + ".tmp", sp)
         print(f"[score {args.shard}] [{n}/{len(todo)}] {name} n={budget}: F1 ign|50 "
               f"{np.mean([x['f1_a50'] for x in rows]):.4f} | {(time.time() - t0) / 60:.1f} min", flush=True)
         del model
@@ -144,11 +173,25 @@ def summarize(args):
         for r in csv.DictReader(open(p)):
             if r["variant"] == "ign" and r["area"] == "50" and r["subset"] == "all":
                 edge[(r["run"], int(r["budget"]))] = (float(r["defect_f1_mean"]), float(r["iou"]))
-    rows, check = [], []
+    test = np.asarray(json.load(open(os.path.join(next(iter(runs.values())), "state.json")))["test_ids"], np.int64) if runs else None
+    rows, check, invalid = [], [], []
     for p in sorted(glob.glob(os.path.join(args.out_dir, "per_image", "*.csv"))):
         P = list(csv.DictReader(open(p)))
+        if not P:
+            invalid.append(f"{os.path.basename(p)}: empty"); continue
         name, b = P[0]["run"], int(P[0]["budget"])
         strat, seed = name.rsplit("_rs", 1)
+        if test is None or not csv_valid(P, test, b):
+            invalid.append(f"{os.path.basename(p)}: wrong rows/ids/budget"); continue
+        rd = runs.get(name)
+        if rd:                                    # the csv must belong to the checkpoint that is there now
+            r = int(re.search(r"_r(\d+)\.csv$", p).group(1))
+            ck, sp = os.path.join(rd, f"unet_round{r:02d}.pth"), p[:-4] + ".json"
+            hist = {h["round"]: h["n_labeled"] for h in json.load(open(os.path.join(rd, "history.json")))}
+            if hist.get(r) != b:
+                invalid.append(f"{os.path.basename(p)}: budget {b} != history {hist.get(r)}"); continue
+            if os.path.exists(ck) and (not os.path.exists(sp) or json.load(open(sp)).get("ckpt_md5") != md5(ck)):
+                invalid.append(f"{os.path.basename(p)}: checkpoint md5 mismatch / no sidecar"); continue
         row = dict(strategy=strat, seed=int(seed), budget=b, run=name)
         for a in AREAS:
             row.update(model_row(P, a))
@@ -156,7 +199,6 @@ def summarize(args):
             e = edge[(name, b)]
             check.append(dict(run=name, budget=b, d_f1=abs(row["f1_all_a50"] - e[0]), d_iou=abs(row["iou_a50"] - e[1])))
         lab_small = lab_empty = lab_rand = None
-        rd = runs.get(name)
         if rd:
             st, hist = json.load(open(os.path.join(rd, "state.json"))), json.load(open(os.path.join(rd, "history.json")))
             h = next(h for h in hist if h["n_labeled"] == b)
@@ -208,13 +250,15 @@ def summarize(args):
     mx = max([max(c["d_f1"], c["d_iou"]) for c in check], default=None)
     res = dict(n_models=len(rows), n_comparator_models=len(comp), n_checked=len(check),
                comparator_max_abs_diff=mx, tol=args.check_tol,
-               check_ok=bool(mx is not None and mx < args.check_tol and len(check) == len(comp) == 220),
+               n_invalid_csv=len(invalid), invalid_csv=invalid[:20],
+               check_ok=bool(mx is not None and mx < args.check_tol and len(check) == len(comp) == 220 and not invalid),
                worst=sorted(check, key=lambda c: -max(c["d_f1"], c["d_iou"]))[:5],
                selection_checks_ok=not bad, selection_check_failures=bad[:20],
                clusters_per_step_by_strategy=kdist)
     json.dump(res, open(os.path.join(args.out_dir, "v2_check.json"), "w"), indent=1)
     print(f"[summarize] {len(rows)} models ({len(comp)} comparator) -> v2_long.csv | comparator check vs committed "
-          f"edge_eval: max |diff| {mx} over {len(check)} (tol {args.check_tol:g}) -> {'OK' if res['check_ok'] else 'NOT OK / incomplete'}")
+          f"edge_eval: max |diff| {mx} over {len(check)} (tol {args.check_tol:g}) | invalid csv {len(invalid)} -> "
+          f"{'OK' if res['check_ok'] else 'NOT OK / incomplete'}")
     return res
 
 

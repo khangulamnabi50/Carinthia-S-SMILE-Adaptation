@@ -361,13 +361,17 @@ def run_one(args, strategy, run_seed, budgets, feats, meta, device, t_start, alp
         with open(os.path.join(run_dir, f"per_image_round{bi:02d}.csv"), "w", newline="") as f:
             w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
             w.writeheader(); w.writerows(rows)
-        torch.save(model.state_dict(), os.path.join(run_dir, f"unet_round{bi:02d}.pth"))
+        ck_p = os.path.join(run_dir, f"unet_round{bi:02d}.pth")      # atomic: a killed save never leaves a partial file
+        torch.save(model.state_dict(), ck_p + ".tmp")
+        os.replace(ck_p + ".tmp", ck_p)
         state.history.append(dict(round=bi, strategy=strategy, run_seed=run_seed, n_labeled=state.n_labeled,
                                   n_train=len(state.train_ids), n_val=len(state.val_ids), **tinfo, test=ev,
                                   breakdown=bd, evaluate_vs_breakdown_max_abs_diff=diff))
         state.check()
         state.save(state_p)
-        json.dump(state.history, open(os.path.join(run_dir, "history.json"), "w"), indent=1)
+        hp = os.path.join(run_dir, "history.json")
+        json.dump(state.history, open(hp + ".tmp", "w"), indent=1)
+        os.replace(hp + ".tmp", hp)
         ne, em = bd["non_empty_gt"], bd["empty_gt"]
         print(f"   TEST n={b}: defect-F1 {ev['defect_f1_mean']:.4f} | IoU {ev['iou']:.4f} | macroF1 {ev['macro_f1_mean']:.4f}"
               f" | non-empty F1 {ne['defect_f1_mean']:.4f} | empty-GT FP-rate {em.get('empty_gt_any_fp_rate')}"
