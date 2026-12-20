@@ -1,0 +1,76 @@
+{
+ "n_models": 660,
+ "n_comparator_models": 220,
+ "n_checked": 220,
+ "comparator_max_abs_diff": 0.0,
+ "tol": 0.005,
+ "n_invalid_csv": 0,
+ "invalid_csv": [],
+ "check_ok": true,
+ "worst": [
+  {
+   "run": "random_rs0",
+   "budget": 4,
+   "d_f1": 0.0,
+   "d_iou": 0.0
+  },
+  {
+   "run": "random_rs0",
+   "budget": 8,
+   "d_f1": 0.0,
+   "d_iou": 0.0
+  },
+  {
+   "run": "random_rs0",
+   "budget": 12,
+   "d_f1": 0.0,
+   "d_iou": 0.0
+  },
+  {
+   "run": "random_rs0",
+   "budget": 16,
+   "d_f1": 0.0,
+   "d_iou": 0.0
+  },
+  {
+   "run": "random_rs0",
+   "budget": 20,
+   "d_f1": 0.0,
+   "d_iou": 0.0
+  }
+ ],
+ "selection_checks_ok": true,
+ "selection_check_failures": [],
+ "clusters_per_step_by_strategy": {
+  "smile6x4": {
+   "6": 280
+  },
+  "smile": {
+   "7": 145,
+   "10": 18,
+   "9": 86,
+   "8": 15,
+   "2": 2,
+   "3": 6,
+   "5": 4,
+   "6": 4
+  },
+  "smilehyb": {
+   "7": 140,
+   "2": 3,
+   "9": 30,
+   "10": 47,
+   "3": 19,
+   "5": 30,
+   "4": 1
+  },
+  "smilelocal": {
+   "9": 60,
+   "3": 52,
+   "10": 62,
+   "8": 4,
+   "7": 95,
+   "2": 7
+  }
+ }
+}
