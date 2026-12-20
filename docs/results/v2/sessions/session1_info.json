@@ -1,0 +1,37 @@
+{
+  "commit": "3ac3c35c427b9240aa7348d07b67519b36185339",
+  "env_now": {
+    "torch": "2.11.0+cu130",
+    "torchvision": "0.26.0+cu130",
+    "numpy": "2.1.3",
+    "sklearn": "1.6.1",
+    "scipy": "1.16.3",
+    "atomai": "0.8.1",
+    "python": "3.13.16"
+  },
+  "env_diff_vs_v1": {},
+  "n_gpus": 2,
+  "training_status": {
+    "smile6x4": "done",
+    "smilehyb": "paused"
+  },
+  "features": {
+    "v1_avg_md5": "1d1295297603f265c1dde9dbeeddedde",
+    "maxpool_md5": "159059dc7dadb0d309d73d54f9ff3a1f",
+    "avg_recompute_check": {
+      "max_abs_diff": 0.0,
+      "allclose_rtol1e3": true
+    }
+  },
+  "inputs": {
+    "v1": [
+      "/kaggle/input/notebooks/gnkhan/notebook1842433cbf/bench_out/runs"
+    ],
+    "ten_seed": [
+      "/kaggle/input/notebooks/gnkhan/kaggle-ten-seed/bench10_out/runs"
+    ]
+  },
+  "hours": 10.53,
+  "output_gb": 2.09,
+  "smoke": false
+}

@@ -1,0 +1,9 @@
+{
+  "model": "torchvision resnet18",
+  "weights": "ResNet18_Weights.IMAGENET1K_V1",
+  "torchvision": "0.26.0+cu130",
+  "input": "gray uint8/255 -> bilinear 224x224 (antialias) -> repeat 3ch -> ImageNet mean/std",
+  "output": "global MAX pool over the 7x7 layer4 map, 512-d (fc removed)",
+  "n": 4591,
+  "seconds": 11.6
+}

@@ -1,0 +1,24 @@
+{
+  "budgets": [
+    4,
+    8,
+    12,
+    16,
+    20,
+    24,
+    30,
+    40,
+    50,
+    75,
+    100
+  ],
+  "step": 4,
+  "features": "frozen ImageNet ResNet18 512-d (see features/*.json)",
+  "selection": "steps of `step` from the remaining pool; train+eval only at budgets",
+  "smile": {
+    "n_clusters": "silhouette (2..10)",
+    "tsne_perplexity": 30.0,
+    "pca_dim": 50
+  },
+  "typiclust": "typiclust.py (Hacohen et al. ICML 2022 port; same frozen ResNet18 features)"
+}
