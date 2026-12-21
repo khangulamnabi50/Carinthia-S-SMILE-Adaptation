@@ -24,7 +24,7 @@
 2. Two error types stand out:
    - **GT halo.** In 2109 and 1635, the annotation includes a region around the particle that the model does not mark. This looks like an annotation-convention question (outline vs. particle), not a detection failure. It is our inference from the figure; the dataset paper was not checked for it.
    - **Very small or thin defects.** 2465 (17 px) and 4564 (56 px) are near or below the A = 50 filter. 4564 is seed-unstable (SD 0.51). In 1960 the long thin scratch is missed.
-3. **Effect of A = 50 on 2465.** A defect of 17 px cannot be recovered unless the predicted blob is at least 50 px. The CSV holds post-filter counts only, so it cannot tell whether a smaller blob was predicted and then removed.
+3. **Effect of A = 50 on 2465.** A defect of 17 px cannot be recovered unless the predicted blob is at least 50 px. The CSV holds post-filter counts only, so it cannot tell whether a smaller blob was predicted and then removed. Added Dec 21: this image is labelled class 6 ("no defect"), so the 17 px may be an annotation leftover rather than a missed defect (`class_analysis.md`).
 
 ## Limits
 
