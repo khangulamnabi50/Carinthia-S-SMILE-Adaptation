@@ -5,14 +5,14 @@ Protocol: docs/results/class_analysis_protocol.md (exploratory / post hoc).
   labels    label CSV -> class_labels.csv (pkl index = rank of filename) + the empty-mask order check
   analyse   Q1-Q4 from saved label sets (state.json) and saved per-image scores; needs numpy only
   figure    delta_f1_by_class.png from class_metrics_per_seed.csv
-  verify    pixel-level order check: original image/mask files vs the pkl (needs the original zip, Pillow)
+  verify    order check: masks rebuilt from the original files vs the px measured from the pkl (needs Pillow)
   features  Q5: t-SNE / silhouette / kNN class agreement of the ResNet18 features (needs scikit-learn, matplotlib)
 
 Usage:
   python class_analysis.py labels --csv <label csv> --out_dir docs/results/class_analysis
   python class_analysis.py analyse --runs <V1>/runs docs/results/ten_seed/runs docs/results/v2/runs \
       --per_image <v2_out>/eval/per_image --out_dir docs/results/class_analysis
-  python class_analysis.py verify --orig <folder with images/ and masks/> --cache_dir /tmp/cache --out_dir <out>
+  python class_analysis.py verify --orig <unzipped data/ folder> --out_dir docs/results/class_analysis
   python class_analysis.py features --features <resnet18_imagenet.npy> --out_dir <out>
 """
 from __future__ import annotations
@@ -319,62 +319,34 @@ def cmd_figure(a):
     fig.savefig(os.path.join(a.out_dir, "delta_f1_by_class.png"))
 
 
-# ---------------------------------------------------------------------------- verify (pixel level)
+# ---------------------------------------------------------------------------- verify
 def cmd_verify(a):
-    """Compare each original file (filename order) with the pkl image of the same index. Independent of the exact
-    resize used for the pkl: 32x32 block means are correlated, and each original must match its own index best."""
+    """Rebuild every 256 x 256 mask from the original files (Zenodo 16895427, data.zip) in filename order and compare its
+    defect px with the px measured from the pkl. Nearest resize (index floor), any non-zero pixel = defect."""
     from PIL import Image
     lab = read(a.labels)
-    X = np.load(os.path.join(a.cache_dir, "images_u8.npy"), mmap_mode="r")
-    Y = np.load(os.path.join(a.cache_dir, "masks_u8.npy"), mmap_mode="r")
-    n = len(lab)
-    assert len(X) == len(Y) == n
-
-    def index(sub, exts):
-        f = {}
-        for e in exts:
-            for p in glob.glob(os.path.join(a.orig, "**", sub, "*" + e), recursive=True):
-                f[os.path.splitext(os.path.basename(p))[0]] = p
-        return f
-    fi, fm = index("images", (".jpg", ".jpeg", ".png")), index("masks", (".png",))
-    names = [r["filename"] for r in lab]
-    miss = [x for x in names if x not in fi or x not in fm]
-    assert not miss, f"{len(miss)} files not found under {a.orig}, e.g. {miss[:3]}"
-
-    def thumb(g):
-        return np.asarray(g, np.float32).reshape(32, 8, 32, 8).mean((1, 3)).ravel()
-
-    def z(A):
-        A = A - A.mean(1, keepdims=True)
-        return A / (np.linalg.norm(A, axis=1, keepdims=True) + 1e-9)
-    T, P = np.empty((n, 1024), np.float32), np.empty((n, 1024), np.float32)
-    frac, sizes, vals = np.empty(n), {}, set()
-    for i, x in enumerate(names):
-        with Image.open(fi[x]) as im:
-            sizes[str(im.size)] = sizes.get(str(im.size), 0) + 1
-            T[i] = thumb(im.convert("L").resize((256, 256), Image.BILINEAR))
-        with Image.open(fm[x]) as im:
+    pk = np.array([int(r["gt_px"]) for r in lab])
+    cls = np.array([int(r["label"]) for r in lab])
+    test = np.array([r["split"] == "test" for r in lab])
+    px, hi = np.empty(len(lab), int), np.empty(len(lab), int)
+    for i, r in enumerate(lab):
+        with Image.open(os.path.join(a.orig, "masks", r["filename"] + ".png")) as im:
             m = np.asarray(im.convert("L"))
-        vals |= set(np.unique(m).tolist())
-        frac[i] = (m > 127).mean() if m.max() > 1 else (m > 0).mean()
-        P[i] = thumb(X[i])
-    T, P = z(T), z(P)
-    own = (T * P).sum(1)
-    S = [T[i:i + 512] @ P.T for i in range(0, n, 512)]
-    best, top = np.concatenate([x.argmax(1) for x in S]), np.concatenate([x.max(1) for x in S])
-    good = top - own < 0.002                                             # own index is best, or tied with a near-duplicate
-    pf = np.array([np.asarray(Y[i]).mean() for i in range(n)])
-    csv_rank = np.random.default_rng(0).permutation(n)                   # chance level for the same statistic
-    ok = bool(good.mean() > 0.99 and own.min() > 0.9 and np.abs(frac - pf).max() < 0.01)
-    res = dict(n=n, original_sizes=sizes, mask_values=sorted(vals)[:10], own_corr_min=float(own.min()),
-               own_corr_median=float(np.median(own)), best_match_is_own_index=int((best == np.arange(n)).sum()), best_or_tied=int(good.sum()),
-               not_own=[dict(id=int(i), best=int(best[i]), own_corr=float(own[i])) for i in np.where(~good)[0][:20]],
-               mask_fraction_max_abs_diff=float(np.abs(frac - pf).max()),
-               shuffled_corr_median=float(np.median((T * P[csv_rank]).sum(1))), order_confirmed=ok)
+        m = m[np.arange(256) * m.shape[0] // 256][:, np.arange(256) * m.shape[1] // 256]
+        px[i], hi[i] = (m > 0).sum(), (m > 127).sum()
+    rng = np.random.default_rng(0)
+    d = px - hi
+    res = dict(n=len(lab), exact_match=int((px == pk).sum()), max_abs_diff=int(np.abs(px - pk).max()),
+               exact_match_shuffled_mean=float(np.mean([(px[rng.permutation(len(px))] == pk).sum() for _ in range(200)])),
+               grey_masks=dict(n=int((d > 0).sum()), n_test=int((d > 0)[test].sum()),
+                               by_class={str(c): int(((d > 0) & (cls == c)).sum()) for c in CLASSES},
+                               extra_px_share=float(d.sum() / px.sum()),
+                               n_over_10pct=int((d > 0.1 * np.maximum(px, 1)).sum()),
+                               n_over_10pct_test=int((d > 0.1 * np.maximum(px, 1))[test].sum())),
+               order_confirmed=bool((px == pk).all()))
     os.makedirs(a.out_dir, exist_ok=True)
     json.dump(res, open(os.path.join(a.out_dir, "order_verify.json"), "w"), indent=1)
     print(json.dumps(res, indent=1))
-    print("ORDER CONFIRMED" if ok else "ORDER NOT CONFIRMED -> do not use the class results")
 
 
 # ---------------------------------------------------------------------------- features (Q5)
@@ -429,7 +401,6 @@ def main():
     ap.add_argument("--runs", nargs="+")
     ap.add_argument("--per_image")
     ap.add_argument("--orig")
-    ap.add_argument("--cache_dir", default="/tmp/cache")
     ap.add_argument("--features")
     ap.add_argument("--out_dir", required=True)
     a = ap.parse_args()
