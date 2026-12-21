@@ -1,0 +1,18 @@
+{
+ "csv_order": {
+  "n_empty": 226,
+  "n_class6": 227,
+  "empty_on_class6": 8,
+  "empty_on_other": 218,
+  "class6_nonempty_ids": null
+ },
+ "filename_order": {
+  "n_empty": 226,
+  "n_class6": 227,
+  "empty_on_class6": 226,
+  "empty_on_other": 0,
+  "class6_nonempty_ids": [
+   2465
+  ]
+ }
+}

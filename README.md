@@ -120,6 +120,7 @@ Evaluating `use_best_checkpoint=True` (`patience=99`, identical 24-epoch schedul
 - `smile_core.py`, `al_pipeline.py`, `correction_effort_cell.py`, `Carenthina.ipynb` — Core implementation and post-hoc evaluation scripts.
 - `src/smile_core.py`, `src/al_pipeline.py` — the Phase-1 pipeline code (copied unchanged from the project files).
 - `baselines/` — Phase 2 Step 1: Otsu baseline and empty / non-empty GT breakdown (`docs/results/otsu_baseline.md`).
+- `experiments/kaggle_benchmark/class_analysis.py` — class labels linked to the results: selection, F1 and defect size per class (`docs/results/class_analysis.md`).
 - `experiments/kaggle_benchmark/` + `notebooks/kaggle_smile_benchmark.ipynb` — Phase 2 Step 2: resumable SMILE vs Random benchmark on a Kaggle T4 (ResNet18 features, budgets 4 to 100, 5 seeds).
 
 ## Claim Boundaries (Aligned with Report 1, Table B.1)
