@@ -1,0 +1,22 @@
+{
+ "n": 4591,
+ "exact_match": 4591,
+ "max_abs_diff": 0,
+ "exact_match_shuffled_mean": 13.885,
+ "grey_masks": {
+  "n": 395,
+  "n_test": 34,
+  "by_class": {
+   "1": 44,
+   "2": 8,
+   "3": 317,
+   "4": 26,
+   "5": 0,
+   "6": 0
+  },
+  "extra_px_share": 0.0027390213891735522,
+  "n_over_10pct": 130,
+  "n_over_10pct_test": 15
+ },
+ "order_confirmed": true
+}

@@ -12,19 +12,26 @@ Code: `experiments/kaggle_benchmark/class_analysis.py`. No model was retrained. 
 2. Most of its pooled-IoU advantage comes from **class 4**, 29 of the 500 test images with large defects. Without class 4
    the advantage falls from +0.0135 to +0.0045 (6/10 seeds).
 
-**All of this depends on the filename order of the pkl (section 1), which still needs a pixel-level check.**
+The link between labels and images is confirmed against the original files (section 1).
 
 ![F1 difference to Random by class and size](class_analysis/delta_f1_by_class.png)
 
 ## 1. Labels and image order
 
 The pkl is not in the order of the label CSV. It matches ascending filename order: all 226 empty masks fall on class-6
-rows, against 8 in CSV order. This is strong but indirect evidence, because swaps between two non-empty images would not show.
-`notebooks/kaggle_class_check.ipynb` compares the pixels with the original files.
+rows, against 8 in CSV order.
+
+**Confirmed against the original files** (Zenodo `data.zip`, md5 checked; `class_analysis/order_verify.json`): the masks
+rebuilt in filename order (480 × 480 to 256 × 256, nearest) have exactly the defect px measured from the pkl for
+**4,591 of 4,591** images. Shuffled orders match about 14 by chance. The images themselves were not compared, only the masks.
+
+**Side finding, grey mask pixels.** 395 original masks (34 in the test set) contain values between 0 and 255. The pkl
+counts every non-zero pixel as defect. Compared with a threshold at 127 this adds 0.27 % defect px overall, but more than
+10 % in 130 images (15 in the test set). All strategies share the same masks. The effect on the scores was not measured.
 
 Class 6 has 227 images and 226 empty masks. The extra one is **image 2465** (test set), labelled "no defect" but with a
-17 px mask. It is the image every full-supervision seed missed in `failure_cases.md`. The mask may be an annotation
-leftover; this was not checked by eye.
+17 px mask. It is the image every full-supervision seed missed in `failure_cases.md`. The original shows a faint mark
+under the mask, so label and mask disagree; which one is right is a question for the dataset authors.
 
 | Class | All | Pool | Test | Median defect px | Small (1-300 px) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -89,13 +96,11 @@ These are curve means over all 11 budgets, not the AULC over 4-50 labels used in
 
 * F1 over all 500 and over the 36 small images, for all 660 models: identical to the committed `v2/eval/v2_long.csv` (max abs difference 0.0).
 * Labelled small and empty counts equal the committed ones for every model that has them.
-* The `verify` and `features` steps were tested on synthetic images only: a correct order was confirmed, and an order with
-  102 images displaced was rejected.
+* The `features` step was tested on synthetic features only.
 
 ## 5. Open
 
-* Pixel-level order check, and t-SNE / silhouette by class (Q5): run `notebooks/kaggle_class_check.ipynb` (Kaggle, CPU).
-  Until the order is confirmed, do not put class results in the paper.
+* t-SNE / silhouette by class (Q5): run `notebooks/kaggle_class_features.ipynb` (Kaggle, CPU).
 
 ## 6. What can be claimed
 
