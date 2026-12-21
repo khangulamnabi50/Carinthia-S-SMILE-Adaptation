@@ -92,15 +92,40 @@ So 364 of the 369 small-defect images are class 3. Class 4 defects are about fou
 
 These are curve means over all 11 budgets, not the AULC over 4-50 labels used in `ten_seed.md` and `v2.md`.
 
-## 4. Checks
+## 4. Feature space (Q5)
+
+The 512-d ResNet18 features SMILE selects from (Kaggle CPU run, Dec 21), all 4,591 images, cosine distance:
+
+| Class | Images | Silhouette | 10 nearest neighbours of the same class | Class share of the data |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | 55 | 0.21 | 78 % | 1.2 % |
+| 2 | 8 | 0.45 | 45 % (max. possible 70 %) | 0.2 % |
+| 3 | 4,008 | 0.42 | 99.8 % | 87.3 % |
+| 4 | 289 | 0.15 | 93 % | 6.3 % |
+| 5 | 4 | 0.21 | 7.5 % (max. possible 30 %) | 0.1 % |
+| 6 (no defect) | 227 | 0.94 | 99 % | 4.9 % |
+
+Mean silhouette 0.42 over images and 0.40 over classes; with shuffled labels −0.07 to −0.21 (5 shuffles).
+
+![t-SNE by class](class_analysis/tsne_by_class.png)
+
+* In the four classes with at least 50 images, 78-99.8 % of the nearest neighbours share the class. SMILE's behaviour is
+  therefore **not** explained by features that cannot tell these classes apart.
+* The 8 class-2 images sit in two tight groups of 4 on the map, so they may be near-duplicates (not checked on the images).
+* Class 6 is the tightest group, yet SMILE takes few images from it (0.8 per 100). Class 4 is split into several separate
+  groups and SMILE takes about twice its share. Both fit a selector that spreads over the map instead of following density, but
+  this link was not tested.
+* Class 6 also differs in its border width (`edge_artefact.md`), so its separation may partly come from the border, not only
+  from the missing defect.
+* Class labels say nothing about small versus large defects inside class 3, which is where the F1 deficit is.
+* The t-SNE uses one seed and all images; SMILE embeds only the remaining pool at each step. Read the map as illustration and
+  the 512-d numbers as the result.
+
+## 5. Checks
 
 * F1 over all 500 and over the 36 small images, for all 660 models: identical to the committed `v2/eval/v2_long.csv` (max abs difference 0.0).
 * Labelled small and empty counts equal the committed ones for every model that has them.
-* The `features` step was tested on synthetic features only.
-
-## 5. Open
-
-* t-SNE / silhouette by class (Q5): run `notebooks/kaggle_class_features.ipynb` (Kaggle, CPU).
+* The labels in the returned `tsne_xy.csv` equal `class_labels.csv` for all 4,591 rows.
 
 ## 6. What can be claimed
 
