@@ -1,0 +1,50 @@
+{
+ "silhouette_overall": 0.42443183064460754,
+ "silhouette_macro": 0.39565882086753845,
+ "silhouette_shuffled_labels": [
+  -0.21121977269649506,
+  -0.1432311236858368,
+  -0.20124727487564087,
+  -0.08325352519750595,
+  -0.0687970519065857
+ ],
+ "per_class": {
+  "1": {
+   "n": 55,
+   "silhouette": 0.21042576432228088,
+   "knn10_same_class": 0.7818181818181816,
+   "base_rate": 0.011979960792855586
+  },
+  "2": {
+   "n": 8,
+   "silhouette": 0.44635021686553955,
+   "knn10_same_class": 0.45,
+   "base_rate": 0.0017425397516880855
+  },
+  "3": {
+   "n": 4008,
+   "silhouette": 0.4184832274913788,
+   "knn10_same_class": 0.9980538922155688,
+   "base_rate": 0.8730124155957307
+  },
+  "4": {
+   "n": 289,
+   "silhouette": 0.1468963921070099,
+   "knn10_same_class": 0.9311418685121108,
+   "base_rate": 0.06294924852973209
+  },
+  "5": {
+   "n": 4,
+   "silhouette": 0.21421286463737488,
+   "knn10_same_class": 0.07500000000000001,
+   "base_rate": 0.0008712698758440427
+  },
+  "6": {
+   "n": 227,
+   "silhouette": 0.9375842809677124,
+   "knn10_same_class": 0.9920704845814977,
+   "base_rate": 0.04944456545414942
+  }
+ },
+ "note": "t-SNE over all 4,591 images with one seed; SMILE itself embeds only the remaining pool at each step"
+}
