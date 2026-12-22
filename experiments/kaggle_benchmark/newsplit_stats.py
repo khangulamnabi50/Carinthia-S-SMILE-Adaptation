@@ -31,7 +31,8 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
-from ten_seed_stats import compare, holm, tost_t, wilcoxon_method, wilcoxon_p  # noqa: E402
+import ten_seed_stats as tss  # noqa: E402
+from ten_seed_stats import holm, tost_t  # noqa: E402
 from v2_eval import csv_valid, f1, group, md5  # noqa: E402
 from v2_stats import aulc  # noqa: E402
 
@@ -48,6 +49,29 @@ def load_split(path):
     return {int(r["id"]): dict(split=r["split"], gt_px=int(r["gt_px"]), gt_px_crop=int(r["gt_px_crop"]),
                                grey=int(r["grey_over10"]), sim=float(r["max_pool_sim"]) if r["max_pool_sim"] else None)
             for r in rows}
+
+
+# ---------------------------------------------------------------------------- exact test (amendment 1)
+def wilcoxon_p(d, alternative="two-sided"):
+    """Exact signed-rank p, also with ties: zeros dropped, average ranks for tied |d| (equal within 1e-12), null
+    distribution from all 2^n sign patterns. Without ties or zeros this equals scipy's method="exact"."""
+    d = np.asarray(d, float)
+    d = d[np.abs(d) > tss.TIE_TOL]
+    n = len(d)
+    if n == 0:
+        return 1.0
+    a = np.abs(d)
+    ranks = np.array([(a < v - tss.TIE_TOL).sum() + ((np.abs(a - v) <= tss.TIE_TOL).sum() + 1) / 2 for v in a])
+    null = ((np.arange(2 ** n)[:, None] >> np.arange(n)) & 1) @ ranks
+    w = ranks[d > 0].sum()
+    less, greater = float((null <= w + 1e-9).mean()), float((null >= w - 1e-9).mean())
+    return {"less": less, "greater": greater}.get(alternative, min(1.0, 2 * min(less, greater)))
+
+
+def compare(d):
+    c = tss.compare(d)
+    return {k: c[k] for k in ("n", "mean", "sd", "wins", "losses", "t_ci95", "boot_ci95")} | dict(
+        wilcoxon_p=wilcoxon_p(d), ties_or_zeros=tss.has_ties_or_zeros(d))
 
 
 # ---------------------------------------------------------------------------- validity
@@ -76,7 +100,9 @@ def check_run(name, rd, S, per_image):
         if not csv_valid(P, test, b) or any(int(x["gt_px"]) != S[int(x["id"])]["gt_px_crop"] for x in P):
             bad.append(f"{name}: budget {b} csv has wrong ids, budget or ground truth"); continue
         ck = os.path.join(rd, f"unet_round{r:02d}.pth")
-        if os.path.exists(ck) and json.load(open(p[:-4] + ".json")).get("ckpt_md5") != md5(ck):
+        if not os.path.exists(ck):
+            bad.append(f"{name}: budget {b} checkpoint missing, csv cannot be verified"); continue
+        if json.load(open(p[:-4] + ".json")).get("ckpt_md5") != md5(ck):
             bad.append(f"{name}: budget {b} csv belongs to another checkpoint"); continue
         ids = st["train_ids"][:rounds[b]["n_train"]] + st["val_ids"][:rounds[b]["n_val"]]
         out[b] = dict(rows=P, labelled=ids)
@@ -125,8 +151,8 @@ def analyse(runs, S):
     p1, p2, p3 = wilcoxon_p(d1, "less"), wilcoxon_p(d2), tost_t(d3, H3_MARGIN)
     h2, h3 = holm([p2, p3])
     res = dict(
-        H1=dict(**compare(d1), lower=int((d1 < 0).sum()), p_one_sided=p1, method=wilcoxon_method(d1), confirmed=bool(p1 < ALPHA)),
-        H2=dict(**compare(d2), p=p2, p_holm=h2, method=wilcoxon_method(d2),
+        H1=dict(**compare(d1), lower=int((d1 < 0).sum()), p_one_sided=p1, confirmed=bool(p1 < ALPHA)),
+        H2=dict(**compare(d2), p=p2, p_holm=h2,
                 decision="SMILE higher" if h2 < ALPHA and np.median(d2) > 0 else "SMILE lower" if h2 < ALPHA else "not shown"),
         H3=dict(**compare(d3), tost_p=p3, p_holm=h3, margin=H3_MARGIN, equivalent=bool(h3 < ALPHA)))
     small = {i for i, r in S.items() if r["split"] == "test" and group(r["gt_px_crop"]) == "small"}
@@ -153,18 +179,21 @@ def analyse(runs, S):
 
 def report(res):
     H1, H2, H3 = res["H1"], res["H2"], res["H3"]
-    ci = lambda c: f"[{c['t_ci95'][0]:+.4f}, {c['t_ci95'][1]:+.4f}]"
+    ci = lambda c: " | ".join(f"[{c[k][0]:+.4f}, {c[k][1]:+.4f}]" for k in ("t_ci95", "boot_ci95"))
     L = ["# New split, seeds 10-21: pre-registered results (protocol: docs/results/newsplit_protocol.md)", "",
-         "| | Quantity (SMILE - Random) | mean ± SD | paired-t 95 % CI | seeds | p | Holm | decision |", "|---|---|---|---|---|---|---|---|",
+         "| | Quantity (SMILE - Random) | mean ± SD | paired-t 95 % CI | bootstrap 95 % CI | seeds | p | Holm | decision |", "|---|---|---|---|---|---|---|---|---|",
          f"| **H1** | small-defect F1, curve mean | {H1['mean']:+.4f} ± {H1['sd']:.4f} | {ci(H1)} | lower {H1['lower']}/{H1['n']} | "
          f"{H1['p_one_sided']:.4f} (one-sided; two-sided {H1['wilcoxon_p']:.4f}) | - | {'**confirmed**' if H1['confirmed'] else 'not confirmed'} |",
          f"| H2 | pooled IoU, AULC 4-50 | {H2['mean']:+.4f} ± {H2['sd']:.4f} | {ci(H2)} | higher {H2['wins']}/{H2['n']} | {H2['p']:.4f} | "
          f"{H2['p_holm']:.4f} | {H2['decision']} |",
          f"| H3 | large-defect F1, curve mean, TOST ±{H3['margin']} | {H3['mean']:+.4f} ± {H3['sd']:.4f} | {ci(H3)} | higher {H3['wins']}/{H3['n']} | "
          f"{H3['tost_p']:.4f} | {H3['p_holm']:.4f} | {'equivalent' if H3['equivalent'] else 'equivalence not shown'} |",
-         "", "## Sensitivity of H1 (no decision)", "", "| variant | images | mean ± SD | lower | one-sided p |", "|---|---|---|---|---|"]
-    L += [f"| {k} | {c['n_images']} | {c['mean']:+.4f} ± {c['sd']:.4f} | {c['lower']}/{c['n']} | {c['p_one_sided']:.4f} |"
+         "", "## Sensitivity of H1 (no decision)", "", "| variant | images | mean ± SD | paired-t 95 % CI | bootstrap 95 % CI | lower | one-sided p |", "|---|---|---|---|---|---|---|"]
+    L += [f"| {k} | {c['n_images']} | {c['mean']:+.4f} ± {c['sd']:.4f} | {ci(c)} | {c['lower']}/{c['n']} | {c['p_one_sided']:.4f} |"
           for k, c in res["sensitivity"].items()]
+    L += ["", "## Descriptive differences (SMILE - Random)", "", "| quantity | mean ± SD | paired-t 95 % CI | bootstrap 95 % CI | higher |",
+          "|---|---|---|---|---|"]
+    L += [f"| {q} | {c['mean']:+.4f} ± {c['sd']:.4f} | {ci(c)} | {c['wins']}/{c['n']} |" for q, c in res["descriptive"].items()]
     L += ["", "## Means over seeds (descriptive)", "", "| quantity | SMILE | Random |", "|---|---|---|"]
     L += [f"| {q} | {res['means']['smile'][q]:.4f} | {res['means']['random'][q]:.4f} |" for q in res["means"]["smile"]]
     L += [f"| collapsed models (of {len(SEEDS) * len(BUDGETS)}) | {res['collapsed_total']['smile']} | {res['collapsed_total']['random']} |"]
