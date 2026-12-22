@@ -13,6 +13,7 @@ Files:
 | `typiclust.py` | optional TypiClust arm (Hacohen et al., ICML 2022), port of the authors' selection rule on the same frozen ResNet18 features (`--strategies typiclust`) |
 | `ten_seed_stats.py` | 10-seed paired statistics on the `ign|50` scores: H1 Wilcoxon, H2 TOST ±0.01, paired bootstrap CIs (`docs/results/ten_seed_protocol.md`) |
 | `TEN_SEEDS.md` | run steps + GPU-time estimate for seeds 5-9 (`../../notebooks/kaggle_ten_seed.ipynb`) |
+| `make_newsplit.py`, `newsplit_stats.py`, `NEWSPLIT.md` | group-aware split with 1,000 unseen test images, SMILE vs Random on seeds 10-21: split builder, pre-registered tests, run steps (`docs/results/newsplit_protocol.md`, `../../notebooks/kaggle_newsplit.ipynb`) |
 | `summarize.py` | mean ± SD tables over seeds, paired deltas vs Random, all / non-empty / empty GT |
 | `../../notebooks/kaggle_smile_benchmark.ipynb` | the single Kaggle cell (same code as `../../notebooks/kaggle_smile_benchmark_cell.py`) |
 | `../../src/smile_core.py`, `../../src/al_pipeline.py` | the Phase-1 pipeline, copied unchanged from the project files (md5 `0cb0a39f…`, `f0199a88…`) |

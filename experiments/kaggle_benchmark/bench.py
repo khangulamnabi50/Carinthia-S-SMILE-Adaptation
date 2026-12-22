@@ -72,6 +72,9 @@ def parse_args():
     ap.add_argument("--lr_decay", default="8,16")
     ap.add_argument("--n_test", type=int, default=500)
     ap.add_argument("--split_seed", type=int, default=42)
+    ap.add_argument("--split_csv", default="",
+                    help="frozen split file with columns id,split (pool|test), e.g. docs/results/newsplit/split_g1.csv. "
+                         "Replaces make_splits; --n_test must match. --split_seed still seeds selection / val split")
     ap.add_argument("--time_limit_h", type=float, default=11.0, help="stop before starting work that would pass this")
     ap.add_argument("--feature_weights", default="imagenet", choices=["imagenet", "none"],
                     help="'none' = random-init ResNet18, ONLY for offline smoke tests")
@@ -108,6 +111,20 @@ def prepare_cache(args, smile_core):
     if args.limit_images:
         meta = dict(meta, n=min(meta["n"], args.limit_images))
     return meta
+
+
+def get_splits(args, sc, n):
+    """(pool_ids, test_ids): make_splits as in V1, or the frozen --split_csv file."""
+    if not args.split_csv:
+        return sc.make_splits(n, args.n_test, args.split_seed)
+    with open(args.split_csv, newline="") as fh:
+        rows = [(int(r["id"]), r["split"]) for r in csv.DictReader(fh)]
+    if sorted(i for i, _ in rows) != list(range(n)) or {s for _, s in rows} != {"pool", "test"}:
+        raise ValueError(f"{args.split_csv}: needs every id 0..{n - 1} exactly once, split = pool | test")
+    pool, test = (np.array(sorted(i for i, s in rows if s == w), dtype=np.int64) for w in ("pool", "test"))
+    if len(test) != args.n_test:
+        raise ValueError(f"{args.split_csv} has {len(test)} test images but --n_test is {args.n_test}")
+    return pool, test
 
 
 # ----------------------------------------------------------------------------- features
@@ -272,6 +289,7 @@ def run_one(args, strategy, run_seed, budgets, feats, meta, device, t_start, alp
     json.dump(dict(budgets=budgets, step=args.step, features="frozen ImageNet ResNet18 512-d (see features/*.json)"
                    if args.feature_weights == "imagenet" else "RANDOM-INIT ResNet18 (smoke test only)",
                    selection="steps of `step` from the remaining pool; train+eval only at budgets",
+                   **({"split_csv": os.path.basename(args.split_csv)} if args.split_csv else {}),
                    smile=dict(n_clusters="silhouette (2..10)", tsne_perplexity=cfg.tsne_perplexity, pca_dim=cfg.pca_dim),
                    **({"typiclust": "typiclust.py (Hacohen et al. ICML 2022 port; same frozen ResNet18 features)"}
                       if strategy == "typiclust" else {}),
@@ -283,7 +301,7 @@ def run_one(args, strategy, run_seed, budgets, feats, meta, device, t_start, alp
               open(os.path.join(run_dir, "bench_config.json"), "w"), indent=2)
 
     state_p = os.path.join(run_dir, "state.json")
-    pool, test = sc.make_splits(meta["n"], args.n_test, args.split_seed)
+    pool, test = get_splits(args, sc, meta["n"])
     if os.path.exists(state_p):
         state = sc.PoolState.load(state_p)
         assert np.array_equal(state.test_ids, test), "saved run has a different test split"
@@ -407,9 +425,9 @@ def main():
     print("env:", vers)
 
     meta = prepare_cache(args, sc)
-    pool, test = sc.make_splits(meta["n"], args.n_test, args.split_seed)
+    pool, test = get_splits(args, sc, meta["n"])
     print(f"data: {meta['n']} images {meta['h']}x{meta['w']} -> pool {len(pool)} / test {len(test)}")
-    if not args.limit_images and meta["n"] == 4591:
+    if not args.limit_images and meta["n"] == 4591 and not args.split_csv:
         assert len(pool) == 4091 and len(test) == 500
 
     strategies = [s.strip() for s in args.strategies.split(",") if s.strip()]
