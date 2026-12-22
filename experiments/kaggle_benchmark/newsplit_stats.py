@@ -75,8 +75,9 @@ def compare(d):
 
 
 # ---------------------------------------------------------------------------- validity
-def check_run(name, rd, S, per_image):
-    """-> (problems, {budget: rows}) for one run directory."""
+def check_run(name, rd, S, per_image, manifest=None):
+    """-> (problems, {budget: rows}) for one run directory. The csv sidecar md5 must equal the md5 of the checkpoint file,
+    or, for a results zip without checkpoints, the md5 recorded for it in the live run (manifest)."""
     test = sorted(i for i, r in S.items() if r["split"] == "test")
     pool = sorted(i for i, r in S.items() if r["split"] == "pool")
     st_p, hi_p = os.path.join(rd, "state.json"), os.path.join(rd, "history.json")
@@ -100,12 +101,13 @@ def check_run(name, rd, S, per_image):
         if not csv_valid(P, test, b) or any(int(x["gt_px"]) != S[int(x["id"])]["gt_px_crop"] for x in P):
             bad.append(f"{name}: budget {b} csv has wrong ids, budget or ground truth"); continue
         ck = os.path.join(rd, f"unet_round{r:02d}.pth")
-        if not os.path.exists(ck):
+        ck_md5 = md5(ck) if manifest is None and os.path.exists(ck) else (manifest or {}).get(f"{name}_r{r:02d}")
+        if ck_md5 is None:
             bad.append(f"{name}: budget {b} checkpoint missing, csv cannot be verified"); continue
-        if json.load(open(p[:-4] + ".json")).get("ckpt_md5") != md5(ck):
+        if json.load(open(p[:-4] + ".json")).get("ckpt_md5") != ck_md5:
             bad.append(f"{name}: budget {b} csv belongs to another checkpoint"); continue
         ids = st["train_ids"][:rounds[b]["n_train"]] + st["val_ids"][:rounds[b]["n_val"]]
-        out[b] = dict(rows=P, labelled=ids)
+        out[b] = dict(rows=P, labelled=ids, ckpt_md5=ck_md5)
     return bad, out
 
 
@@ -210,20 +212,26 @@ def main():
     ap.add_argument("--per_image", required=True)
     ap.add_argument("--out_dir", required=True)
     ap.add_argument("--split_csv", default=SPLIT)
+    ap.add_argument("--manifest", default="", help="ONLY to re-check a results zip without checkpoints: its "
+                    "stats/ckpt_manifest.json, written by the live run from the checkpoint files")
     args = ap.parse_args()
+    manifest = json.load(open(args.manifest)) if args.manifest else None
     os.makedirs(args.out_dir, exist_ok=True)
     S = load_split(args.split_csv)
     runs, problems = {}, []
     for s in STRATS:
         for k in SEEDS:
             name = f"{s}_rs{k}"
-            bad, d = check_run(name, os.path.join(args.runs, name), S, args.per_image)
+            bad, d = check_run(name, os.path.join(args.runs, name), S, args.per_image, manifest)
             problems += bad
             runs[(s, k)] = d
     n_ok = sum(len(d) for d in runs.values())
     complete = not problems and n_ok == len(STRATS) * len(SEEDS) * len(BUDGETS)
     json.dump(dict(complete_and_valid=complete, models_ok=n_ok, models_expected=len(STRATS) * len(SEEDS) * len(BUDGETS),
                    problems=problems), open(os.path.join(args.out_dir, "check.json"), "w"), indent=1)
+    if manifest is None:
+        json.dump({f"{s}_rs{k}_r{BUDGETS.index(b):02d}": v["ckpt_md5"] for (s, k), d in runs.items() for b, v in d.items()},
+                  open(os.path.join(args.out_dir, "ckpt_manifest.json"), "w"), indent=0)
     if not complete:
         print(f"NOT COMPLETE: {n_ok} of {len(STRATS) * len(SEEDS) * len(BUDGETS)} models ready; {len(problems)} open items, "
               f"first: {problems[:3]}. No comparison is computed (protocol, section 5).")
