@@ -135,3 +135,4 @@ Each outcome is reported. H2 and H3 are reported whatever H1 shows.
 | Date | Change | Results seen? |
 | :--- | :--- | :--- |
 | 2026-12-22 | Protocol frozen | no (no model trained on this split) |
+| 2026-12-22 (amendment 1, after Copilot's review, before the real run) | Analysis and notebook only: (a) a scored csv whose checkpoint is missing is invalid (a results zip without checkpoints is re-checked against the md5 list the live run wrote); (b) the exact Wilcoxon test is now also exact with ties: zeros dropped, average ranks, all 2^n sign patterns (without ties the p-value is unchanged); (c) the summary shows the bootstrap intervals; (d) the notebook uses one pinned code commit and stops if a resumed session used another. Split, seeds, training, hypotheses and thresholds are unchanged | no real run. Only the smoke test had been run (seeds 10-11, budgets 4 and 8, 2 epochs, discarded) |

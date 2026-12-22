@@ -10,7 +10,7 @@
 import csv, glob, hashlib, json, os, shutil, subprocess, sys, threading, time
 T0 = time.time()
 
-BRANCH       = "main"
+CODE_COMMIT  = "99c3fa63ba7604a357fc7a19b4812a58c4ac3541"   # pinned: every session must use exactly this code
 N_GPUS       = 2                 # one seed per T4 at a time (SMILE, then Random of the same seed on the same GPU)
 TRAIN_STOP_H = 10.4              # no training starts that would end after this (session hours)
 SCORE_STOP_H = 11.6              # no checkpoint scoring starts after this; Kaggle kills the session at 12 h
@@ -66,10 +66,17 @@ print("atomai", atomai.__version__)
 
 # 2) code + frozen split
 shutil.rmtree(REPO, ignore_errors=True)
-sh_ok(["git", "clone", "-q", "-b", BRANCH, "--depth", "1",
-       "https://github.com/khangulamnabi50/carinthia-s-smile-adaptation.git", REPO])
+sh_ok(["git", "init", "-q", REPO])
+sh_ok(["git", "-C", REPO, "fetch", "-q", "--depth", "1",
+       "https://github.com/khangulamnabi50/carinthia-s-smile-adaptation.git", CODE_COMMIT])
+sh_ok(["git", "-C", REPO, "checkout", "-q", "FETCH_HEAD"])
 B, SPLIT = f"{REPO}/experiments/kaggle_benchmark", f"{REPO}/docs/results/newsplit/split_g1.csv"
 commit = subprocess.check_output(["git", "-C", REPO, "rev-parse", "HEAD"], text=True).strip()
+assert commit == CODE_COMMIT, f"wrong code commit {commit}"
+for rd in {os.path.dirname(p) for p in glob.glob(f"/kaggle/input/**/{TAG}/runs", recursive=True)}:     # attached sessions
+    cp = f"{rd}/code_commit.txt"
+    prev = open(cp).read().strip() if os.path.exists(cp) else "unknown"
+    assert prev == CODE_COMMIT, f"{rd} was made with other code ({prev}): stop and tell Claude in the thread"
 assert md5(SPLIT) == SPLIT_MD5, "split_g1.csv is not the frozen file: stop and tell Claude in the thread"
 print("code commit", commit, "| frozen split OK")
 
@@ -113,6 +120,7 @@ if not os.path.exists(f"{OUT}/runs"):
                 shutil.copy(f, f"{OUT}/{sub}/")
     print("fresh start" if not best else f"resumed {len(best)} runs")
 os.makedirs(f"{OUT}/runs", exist_ok=True)
+open(f"{OUT}/code_commit.txt", "w").write(CODE_COMMIT)          # written before training, checked on resume
 
 # 6) features (frozen ImageNet ResNet18, computed once, then carried over); md5 compared with the V1 array (reported)
 common = ["--data", pk[0], "--cache_dir", CACHE, "--out_root", OUT, "--split_csv", SPLIT, "--n_test", "1000"]
