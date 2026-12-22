@@ -10,7 +10,7 @@
 import csv, glob, hashlib, json, os, shutil, subprocess, sys, threading, time
 T0 = time.time()
 
-BRANCH       = "main"
+CODE_COMMIT  = "3639df25e9ae53bdd82d893ac52a02dbe0866025"   # pinned: every session must use exactly this code
 N_GPUS       = 2                 # one seed per T4 at a time (SMILE, then Random of the same seed on the same GPU)
 TRAIN_STOP_H = 10.4              # no training starts that would end after this (session hours)
 SCORE_STOP_H = 11.6              # no checkpoint scoring starts after this; Kaggle kills the session at 12 h
@@ -66,10 +66,15 @@ print("atomai", atomai.__version__)
 
 # 2) code + frozen split
 shutil.rmtree(REPO, ignore_errors=True)
-sh_ok(["git", "clone", "-q", "-b", BRANCH, "--depth", "1",
-       "https://github.com/khangulamnabi50/carinthia-s-smile-adaptation.git", REPO])
+sh_ok(["git", "init", "-q", REPO])
+sh_ok(["git", "-C", REPO, "fetch", "-q", "--depth", "1",
+       "https://github.com/khangulamnabi50/carinthia-s-smile-adaptation.git", CODE_COMMIT])
+sh_ok(["git", "-C", REPO, "checkout", "-q", "FETCH_HEAD"])
 B, SPLIT = f"{REPO}/experiments/kaggle_benchmark", f"{REPO}/docs/results/newsplit/split_g1.csv"
 commit = subprocess.check_output(["git", "-C", REPO, "rev-parse", "HEAD"], text=True).strip()
+assert commit == CODE_COMMIT, f"wrong code commit {commit}"
+prev = {json.load(open(f))["commit"] for f in glob.glob(f"/kaggle/input/**/{TAG}/session_info_*.json", recursive=True)}
+assert prev <= {CODE_COMMIT}, f"the attached earlier session used other code {prev}: stop and tell Claude in the thread"
 assert md5(SPLIT) == SPLIT_MD5, "split_g1.csv is not the frozen file: stop and tell Claude in the thread"
 print("code commit", commit, "| frozen split OK")
 

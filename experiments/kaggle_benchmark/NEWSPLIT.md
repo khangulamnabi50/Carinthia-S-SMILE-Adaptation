@@ -26,5 +26,8 @@ data do not match the frozen split: stop and send the log. Then **stop the sessi
    notebook** and **Save & Run All** again.
 3. Last line `DONE`: upload `newsplit_results.zip`. `stats/newsplit_summary.md` is the pre-registered result.
 
+The notebook uses one pinned code commit (`CODE_COMMIT`) and stops if an attached earlier session used another. Use the same
+notebook for every session.
+
 No SMILE-vs-Random comparison is printed before all 24 runs are complete. The training log does show each model's test F1;
 do not stop, extend or change the run because of it.
