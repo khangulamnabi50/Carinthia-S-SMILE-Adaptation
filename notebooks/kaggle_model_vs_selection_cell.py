@@ -174,11 +174,20 @@ if any(codes):
 subset = [] if seeds == SEEDS else ["--seeds", ",".join(map(str, seeds)), *(["--budgets", "24", "--epochs", "2"] if SMOKE else [])]
 sh_ok([sys.executable, f"{B}/model_vs_selection_stats.py", "--out_root", OUT, "--labelsets", LABELSETS, *subset])
 
+# numerical check, report only: a NaN/inf loss would otherwise look like an "all background" model. Nothing is dropped or retrained
+bad_loss = {}
+for p in sorted(glob.glob(f"{OUT}/per_image/*.json")):
+    curve = numpy.array(json.load(open(p))["loss_curve"], float)              # epochs x (train, val)
+    if not numpy.isfinite(curve).all():
+        bad_loss[os.path.basename(p)[:-5]] = "final model" if not numpy.isfinite(curve[-1]).all() else "earlier epoch only"
+print(f"!! NaN/inf loss in {len(bad_loss)} models, tell Claude in the thread: {bad_loss}" if bad_loss
+      else f"loss finite in every epoch of all {n_models()} models")
+
 # 9) session info + small zip (without the prediction files) -> download and send
 du = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk("/kaggle/working") for f in fs) / 1e9
 json.dump(dict(commit=commit, split_md5=SPLIT_MD5, labelsets_md5=md5(LABELSETS), labels_commit=LABELS_COMMIT, seeds=seeds, env_now=now,
                env_diff_vs_v1={k: list(v) for k, v in diff.items()}, n_gpus=N_GPUS, models=n_models(),
-               packages=packages, retrained_after_resume_check=sorted(rejected),
+               packages=packages, nonfinite_loss=bad_loss, retrained_after_resume_check=sorted(rejected),
                hours=round((time.time() - T0) / 3600, 2), output_gb=round(du, 2), smoke=SMOKE),
           open(f"{OUT}/session_info_{int(T0)}.json", "w"), indent=2)
 small = f"{OUT}_results"
