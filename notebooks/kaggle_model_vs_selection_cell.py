@@ -119,7 +119,11 @@ print(f"data OK: {len(Y)} masks match the split file | pool {sum(r['split'] == '
       f"test {sum(r['split'] == 'test' for r in rows)}")
 
 # 5) resume from a previous version of THIS notebook: finished models only. The three files of a model always come from the same
-#    folder and must match their checksums and today's label ids; a model that fails this is trained again (scores play no part)
+#    folder and must pass the checks of model_vs_selection_stats.py (checksums, test ids, label ids, model settings); a model that
+#    fails is trained again (scores play no part)
+TEST_IDS, EPOCHS = sorted(int(r["id"]) for r in rows if r["split"] == "test"), 2 if SMOKE else 24
+
+
 def files_of(root, name):
     return [f"{root}/per_image/{name}.csv", f"{root}/preds/{name}.npz", f"{root}/per_image/{name}.json"]      # json last
 
@@ -129,7 +133,10 @@ def intact(root, name):
     try:
         J = json.load(open(j))
         with numpy.load(z) as Z:
-            ok = mv.pack_md5(Z["packed"]) == J["pred_md5"]
+            ok = (mv.pack_md5(Z["packed"]) == J["pred_md5"] and Z["ids"].tolist() == TEST_IDS
+                  and tuple(Z["shape"]) == (len(TEST_IDS), *Y.shape[1:]))
+        cell = next(k for k in mv.CELLS if mv.key(k, J["source"], J["seed"], J["budget"]) == name)      # settings must fit the file name
+        ok = ok and (J["arch"], J["dice_weight"], J["epochs"]) == (*mv.CELLS[cell], EPOCHS)
         ids = mv.label_ids(labels, J["source"], J["seed"], J["budget"])
         return ok and md5(c) == J["csv_md5"] and [J["train_ids"], J["val_ids"]] == [list(v) for v in ids]
     except Exception as e:                     # missing or damaged file
@@ -151,7 +158,7 @@ for j in sorted(glob.glob(f"/kaggle/input/**/{TAG}/per_image/*.json", recursive=
     else:
         rejected.add(name)
 if rejected:
-    print(f"!! {len(rejected)} carried-over models are damaged or used other label ids; they are trained again: {sorted(rejected)}")
+    print(f"!! {len(rejected)} carried-over models are damaged or used other label ids or settings; they will be trained again: {sorted(rejected)}")
 open(f"{OUT}/code_commit.txt", "w").write(CODE_COMMIT)          # written before training, checked on resume
 n_models = lambda: len(glob.glob(f"{OUT}/per_image/*.json"))
 print("finished models carried over:", n_models())
@@ -187,7 +194,7 @@ print(f"!! NaN/inf loss in {len(bad_loss)} models, tell Claude in the thread: {b
 du = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk("/kaggle/working") for f in fs) / 1e9
 json.dump(dict(commit=commit, split_md5=SPLIT_MD5, labelsets_md5=md5(LABELSETS), labels_commit=LABELS_COMMIT, seeds=seeds, env_now=now,
                env_diff_vs_v1={k: list(v) for k, v in diff.items()}, n_gpus=N_GPUS, models=n_models(),
-               packages=packages, nonfinite_loss=bad_loss, retrained_after_resume_check=sorted(rejected),
+               packages=packages, nonfinite_loss=bad_loss, rejected_on_resume=sorted(rejected),
                hours=round((time.time() - T0) / 3600, 2), output_gb=round(du, 2), smoke=SMOKE),
           open(f"{OUT}/session_info_{int(T0)}.json", "w"), indent=2)
 small = f"{OUT}_results"
