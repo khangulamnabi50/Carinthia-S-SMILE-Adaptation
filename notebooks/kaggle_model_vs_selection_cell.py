@@ -9,7 +9,7 @@
 import csv, glob, hashlib, json, os, shutil, subprocess, sys, threading, time
 T0 = time.time()
 
-CODE_COMMIT  = "980e0b6ddffb4834b089d91d90a128b7741fefec"   # pinned: every session must use exactly this code
+CODE_COMMIT  = "9c2aa47caaebcedac4cd54808fc75195612f308b"   # pinned: every session must use exactly this code
 N_GPUS       = 2                 # each GPU works through its own seeds
 TRAIN_STOP_H = 11.3              # no training starts that would end after this (session hours); Kaggle kills at 12 h
 SMOKE        = False             # True = short test (seeds 10-11, budget 24, 2 epochs); its numbers mean nothing
@@ -126,8 +126,10 @@ codes = parallel([(f"[g{g}] ", [sys.executable, f"{B}/model_vs_selection.py", "-
 if any(codes):
     raise RuntimeError(f"a worker failed (exit codes {codes}); see the log above")
 
-# 8) pre-registered analysis: prints NO comparison before all 288 models are complete and valid
-sh_ok([sys.executable, f"{B}/model_vs_selection_stats.py", "--out_root", OUT])
+# 8) pre-registered analysis: prints NO comparison before all 288 models are complete and valid.
+#    Smoke test: the same validity check on the smoke models only, never an analysis
+subset = ["--seeds", ",".join(map(str, seeds)), "--budgets", "24", "--epochs", "2"] if SMOKE else []
+sh_ok([sys.executable, f"{B}/model_vs_selection_stats.py", "--out_root", OUT, *subset])
 
 # 9) session info + small zip (without the prediction files) -> download and send
 du = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk("/kaggle/working") for f in fs) / 1e9
@@ -146,7 +148,7 @@ times = [json.load(open(p))["train_seconds"] for p in glob.glob(f"{OUT}/per_imag
 print(f"\nsession {(time.time() - T0) / 3600:.2f} h | {n_models()} models | mean training {sum(times) / max(len(times), 1):.0f} s | {du:.1f} GB")
 shutil.rmtree(REPO, ignore_errors=True)
 if SMOKE:
-    print("SMOKE OK -> send the log in the thread" if n_models() == 16 else "SMOKE FAILED -> send the log in the thread")
+    print("SMOKE OK -> send the log in the thread" if chk["subset_valid"] and chk["models_ok"] == 16 else "SMOKE FAILED -> send the log in the thread")
 else:
     print("DONE -> send mvs_results.zip" if chk["complete_and_valid"]
           else "PAUSED -> send mvs_results.zip, attach this notebook's own output, Save & Run All again")

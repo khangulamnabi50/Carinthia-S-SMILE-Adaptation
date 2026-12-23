@@ -10,7 +10,7 @@
 import csv, glob, hashlib, json, os, shutil, subprocess, sys, threading, time
 T0 = time.time()
 
-CODE_COMMIT  = "980e0b6ddffb4834b089d91d90a128b7741fefec"   # pinned: every session must use exactly this code
+CODE_COMMIT  = "9c2aa47caaebcedac4cd54808fc75195612f308b"   # pinned: every session must use exactly this code
 N_GPUS       = 2                 # each GPU works through its own seeds, arm by arm
 TRAIN_STOP_H = 10.2              # no training starts that would end after this (session hours)
 SCORE_STOP_H = 11.6              # no checkpoint scoring starts after this; Kaggle kills the session at 12 h
@@ -203,7 +203,7 @@ shutil.rmtree(small); shutil.rmtree(REPO, ignore_errors=True)
 chk = json.load(open(f"{OUT}/stats/check.json"))
 print(f"\nsession {(time.time() - T0) / 3600:.2f} h | {chk['new_models_ok']} of 396 new models trained and scored | {du:.1f} GB")
 if SMOKE:
-    ok = len(glob.glob(f"{OUT}/eval/per_image/*.csv")) == 12
+    ok = chk["new_models_ok"] == 12                              # trained, scored and valid, not only written
     print("SMOKE OK -> set SMOKE = False and Save & Run All" if ok else "SMOKE FAILED -> send the log in the thread")
 else:
     print("DONE -> upload sizeaware_results.zip in the thread" if chk["complete_and_valid"]
