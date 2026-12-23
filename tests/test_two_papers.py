@@ -170,7 +170,7 @@ def test_mvs_check_refuses_incomplete_and_wrong_labels(tmp_path):
     # an edited score file is refused
     good = (d / f"{n}.csv").read_bytes()
     (d / f"{n}.json").write_text(json.dumps(J))
-    (d / f"{n}.csv").write_bytes(good.replace(b"0.8", b"0.9", 1))
+    (d / f"{n}.csv").write_bytes(good.replace(b",1816\r\n", b",1810\r\n", 1))
     assert good != (d / f"{n}.csv").read_bytes() and not mvs.check(str(tmp_path), L, S, allow_no_preds=True)[1]
     (d / f"{n}.csv").write_bytes(good)
     # a label file that itself holds a test image is refused too
