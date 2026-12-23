@@ -9,7 +9,7 @@
 import csv, glob, hashlib, json, os, shutil, subprocess, sys, threading, time
 T0 = time.time()
 
-CODE_COMMIT  = "70b4ea136783fe354afb35ee06425703b277abe7"   # pinned: every session must use exactly this code
+CODE_COMMIT  = "cf5de4100c228fc7885fd9a2a8244068415f55e2"   # pinned: every session must use exactly this code
 N_GPUS       = 2                 # each GPU works through its own seeds
 TRAIN_STOP_H = 11.3              # no training starts that would end after this (session hours); Kaggle kills at 12 h
 SMOKE        = False             # True = short test (seeds 10-11, budget 24, 2 epochs); its numbers mean nothing
