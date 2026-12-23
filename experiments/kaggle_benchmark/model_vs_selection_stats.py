@@ -11,6 +11,7 @@ Quantity: small-defect F1 (ign|50), mean over budgets 24, 50, 100. Unit = seed (
 
 No contrast is computed until all 288 models are complete and valid.
 Usage: python model_vs_selection_stats.py --out_root <mvs_out> [--allow_no_preds]
+       smoke test: add --seeds 10,11 --budgets 24 --epochs 2 -> the same validity check on that subset, never an analysis
 """
 from __future__ import annotations
 
@@ -30,15 +31,17 @@ from ten_seed_stats import holm  # noqa: E402
 from v2_eval import csv_valid  # noqa: E402
 
 ALPHA = 0.05
+EPOCHS = 24
 BASE, BEST = "scratch_bce", "imagenet_dicebce"
 
 
-def check(out_root, labels, S, allow_no_preds=False):
+def check(out_root, labels, S, allow_no_preds=False, seeds=mv.SEEDS, budgets=mv.BUDGETS, epochs=EPOCHS):
     """-> (problems, {(cell, source, seed, budget): rows})"""
+    pool = {i for i, r in S.items() if r["split"] == "pool"}
     test = sorted(i for i, r in S.items() if r["split"] == "test")
     bad, out = [], {}
-    for k in mv.SEEDS:
-        for b in mv.BUDGETS:
+    for k in seeds:
+        for b in budgets:
             for s in mv.SOURCES:
                 for c in mv.CELLS:
                     n = mv.key(c, s, k, b)
@@ -51,7 +54,10 @@ def check(out_root, labels, S, allow_no_preds=False):
                         bad.append(f"{n}: wrong ids, budget or ground truth"); continue
                     if (s, k) not in labels or [J["train_ids"], J["val_ids"]] != list(map(list, mv.label_ids(labels, s, k, b))):
                         bad.append(f"{n}: trained on other label ids than the frozen file"); continue
-                    if (J["arch"], J["dice_weight"], J["epochs"]) != (arch, dw, 24):
+                    ids = J["train_ids"] + J["val_ids"]
+                    if len(set(ids)) != b or len(ids) != b or not set(ids) <= pool:
+                        bad.append(f"{n}: labelled ids repeated or outside the pool"); continue
+                    if (J["arch"], J["dice_weight"], J["epochs"]) != (arch, dw, epochs):
                         bad.append(f"{n}: wrong model, loss or epochs"); continue
                     z = os.path.join(out_root, "preds", n + ".npz")
                     if os.path.exists(z):
@@ -147,16 +153,24 @@ def main():
     ap.add_argument("--labelsets", default=mv.LABELS)
     ap.add_argument("--split_csv", default=mv.SPLIT)
     ap.add_argument("--allow_no_preds", action="store_true", help="ONLY to re-check a results zip that has no prediction files")
+    ap.add_argument("--seeds", default=",".join(map(str, mv.SEEDS)))
+    ap.add_argument("--budgets", default=",".join(map(str, mv.BUDGETS)))
+    ap.add_argument("--epochs", type=int, default=EPOCHS)
     a = ap.parse_args()
+    seeds, budgets = ([int(v) for v in x.split(",")] for x in (a.seeds, a.budgets))
+    full = (seeds, budgets, a.epochs) == (list(mv.SEEDS), list(mv.BUDGETS), EPOCHS)
     S = ns.load_split(a.split_csv)
-    bad, models = check(a.out_root, mv.load_labelsets(a.labelsets), S, a.allow_no_preds)
-    n = len(mv.SEEDS) * len(mv.BUDGETS) * len(mv.SOURCES) * len(mv.CELLS)
+    bad, models = check(a.out_root, mv.load_labelsets(a.labelsets), S, a.allow_no_preds, seeds, budgets, a.epochs)
+    n = len(seeds) * len(budgets) * len(mv.SOURCES) * len(mv.CELLS)
     d = os.path.join(a.out_root, "stats"); os.makedirs(d, exist_ok=True)
     complete = not bad and len(models) == n
-    json.dump(dict(complete_and_valid=complete, models_ok=len(models), models_expected=n, problems=bad),
+    json.dump(dict(complete_and_valid=complete and full, subset_valid=complete, models_ok=len(models), models_expected=n, problems=bad),
               open(os.path.join(d, "check.json"), "w"), indent=1)
     if not complete:
         print(f"NOT COMPLETE: {len(models)} of {n} models ready; first open items: {bad[:3]}. No comparison is computed.")
+        return
+    if not full:
+        print(f"SUBSET OK: {n} models valid (seeds {seeds}, budgets {budgets}, {a.epochs} epochs). No comparison is computed.")
         return
     res = analyse(models, S)
     json.dump(res, open(os.path.join(d, "stats.json"), "w"), indent=1)

@@ -154,6 +154,14 @@ def test_mvs_check_refuses_incomplete_and_wrong_labels(tmp_path):
     assert list(ok) == [("scratch_bce", "random", 10, 24)] and len(bad) == 287
     (d / f"{n}.json").write_text(json.dumps(dict(J, train_ids=tr[::-1])))
     assert not mvs.check(str(tmp_path), L, S, allow_no_preds=True)[1]
+    # a label file that itself holds a test image is refused too
+    t = min(i for i, r in S.items() if r["split"] == "test")
+    L2 = {**L, ("random", 10): [[t if i == tr[0] else i for i in part] for part in L[("random", 10)]]}
+    J["train_ids"] = [t] + tr[1:]
+    assert mv.label_ids(L2, "random", 10, 24)[0] == J["train_ids"]
+    (d / f"{n}.json").write_text(json.dumps(J))
+    bad, ok = mvs.check(str(tmp_path), L2, S, allow_no_preds=True)
+    assert not ok and any("outside the pool" in b for b in bad)
 
 
 # ------------------------------------------------------------------ end to end on tiny random images (minutes on a CPU)
