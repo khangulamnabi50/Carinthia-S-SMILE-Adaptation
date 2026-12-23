@@ -85,6 +85,18 @@ def test_committed_label_sets_are_pool_images():
         assert all(S[i]["split"] == "pool" for i in tr + va)
 
 
+def test_make_labelsets_skips_a_run_with_an_open_budget(tmp_path):
+    tr, va = mv.load_labelsets(mv.LABELS)[("random", 10)]
+    hist = [dict(n_labeled=b, n_train=ml.split_counts(b)[0], n_val=ml.split_counts(b)[1]) for b in ml.BUDGETS]
+    st = dict(train_ids=tr, val_ids=va, pool_ids=tr + va, test_ids=[], history=hist)
+    d, out = tmp_path / "random_rs10", tmp_path / "l.csv"
+    d.mkdir()
+    for h, n in ((hist, 100), (hist[:-1], 0), (hist[:4] + hist[5:], 0)):
+        (d / "state.json").write_text(json.dumps(dict(st, history=h)))
+        run(f"{KB}/make_labelsets.py", "--runs", str(tmp_path), "--out", str(out))
+        assert len(out.read_text().splitlines()) - 1 == n
+
+
 # ------------------------------------------------------------------ model
 def test_two_starts_differ_only_in_the_encoder(monkeypatch):
     torch = pytest.importorskip("torch"); pytest.importorskip("segmentation_models_pytorch")

@@ -46,8 +46,11 @@ def main():
         for k in SEEDS:
             p = os.path.join(a.runs, f"{s}_rs{k}", "state.json")
             st = json.load(open(p)) if os.path.exists(p) else None
-            if st is None or len(st["train_ids"]) + len(st["val_ids"]) != 100:
+            ids = st["train_ids"] + st["val_ids"] if st else []
+            if len(ids) != 100 or [h["n_labeled"] for h in st["history"]] != BUDGETS:      # all 11 budgets trained
                 missing.append(f"{s}_rs{k}"); continue
+            if len(set(ids)) != 100 or not set(ids) <= set(st["pool_ids"]) - set(st["test_ids"]):
+                raise RuntimeError(f"{s}_rs{k}: label ids repeated or outside the pool")
             for h in st["history"]:
                 if (h["n_train"], h["n_val"]) != split_counts(h["n_labeled"]):
                     raise RuntimeError(f"{s}_rs{k}: label counts at {h['n_labeled']} do not follow the schedule")
