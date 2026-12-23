@@ -59,7 +59,7 @@ class Config:
     tsne_perplexity: float = 30.0
     pca_dim: int = 50
     # --- model
-    arch: str = "auto"                 # auto | atomai | builtin
+    arch: str = "auto"                 # auto | atomai | builtin | resnet18unet_random | resnet18unet_imagenet
     nb_filters: int = 32
     # --- patches
     patch_size: int = 128              # images are 256x256: a 256 crop would be the whole image (fg_prob moot)
@@ -169,6 +169,9 @@ _ARCH_ANNOUNCED = False
 
 def build_unet(cfg: Config) -> SegNet:
     global _ARCH_ANNOUNCED
+    if cfg.arch.startswith("resnet18unet"):                  # Paper 2 (resnet_unet.py): outputs logits by construction
+        import resnet_unet
+        return SegNet(resnet_unet.build(cfg.arch))
     net, used = None, "builtin"
     if cfg.arch in ("auto", "atomai"):
         try:

@@ -1,0 +1,211 @@
+"""CPU tests for the Paper 1 / Paper 2 code. Run: python -m pytest tests -q   (needs torch, torchvision, sklearn, smp)"""
+import csv
+import json
+import os
+import subprocess
+import sys
+
+import numpy as np
+import pytest
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+KB = os.path.join(REPO, "experiments", "kaggle_benchmark")
+sys.path[:0] = [KB, os.path.join(REPO, "src"), os.path.join(REPO, "baselines")]
+import make_labelsets as ml  # noqa: E402
+import model_vs_selection as mv  # noqa: E402
+import model_vs_selection_stats as mvs  # noqa: E402
+import newsplit_stats as ns  # noqa: E402
+import sizeaware as sa  # noqa: E402
+import sizeaware_stats as ss  # noqa: E402
+
+
+# ------------------------------------------------------------------ selection
+def test_size_estimate_finds_a_central_dark_blob():
+    rng = np.random.default_rng(0)
+    img = np.clip(rng.normal(120, 4, (256, 256)), 0, 255).astype(np.uint8)
+    assert sa.estimate_size(img) == [0]
+    blob = img.copy(); blob[120:132, 120:132] = 20                 # 144 px
+    assert 120 <= sa.estimate_size(blob)[0] <= 260
+    edge = img.copy(); edge[2:14, 2:14] = 20                       # outside the central half
+    assert sa.estimate_size(edge) == [0]
+
+
+def test_quota_balances_and_respects_empty_bins():
+    rng = np.random.default_rng(1)
+    un = np.repeat(np.arange(8), [183, 174, 143, 340, 1113, 1188, 353, 97])
+    lab = np.empty(0, int)
+    for _ in range(12):
+        q = sa.quota(un, lab, 4, rng)
+        assert q.sum() == 4
+        lab = np.concatenate([lab, np.repeat(np.arange(8), q)])
+    assert np.bincount(lab, minlength=8).tolist() == [6] * 8
+    q = sa.quota(np.array([3, 3, 5, 5, 5]), np.empty(0, int), 4, rng)
+    assert q[3] == 2 and q[5] == 2
+
+
+@pytest.mark.parametrize("arm", sa.SIZE_ARMS)
+def test_select_is_deterministic_unique_and_follows_quota(arm):
+    rng = np.random.default_rng(2)
+    bins, feats = rng.integers(0, 4, 200), rng.normal(size=(200, 16)).astype(np.float32)
+    a, ia = sa.select(arm, feats, 6, 77, bins, np.array([0, 1]))
+    b, _ = sa.select(arm, feats, 6, 77, bins, np.array([0, 1]))
+    assert np.array_equal(a, b) and len(set(a.tolist())) == 6
+    assert np.array_equal(np.bincount(bins[a], minlength=8), ia["size_quota"])
+
+
+def test_entropy_score_is_the_top_pixel_mean():
+    import torch
+    z = torch.full((2, 32, 32), 40.0); z[1, :5, :10] = 0.0         # 50 undecided pixels
+    s = sa.top_mean_entropy(z).numpy()
+    assert s[0] < 1e-6 and abs(s[1] - np.log(2)) < 1e-6
+    assert sa.top_k_by_score([1, 3, 3, 0], 2).tolist() == [1, 2]
+
+
+def test_committed_size_file_matches_split():
+    b = sa.load_bins(os.path.join(REPO, "docs/results/sizeaware/size_proxy.csv"), 4591)
+    pool = [i for i, r in ns.load_split(ns.SPLIT).items() if r["split"] == "pool"]
+    assert np.bincount(b[pool]).tolist() == [183, 174, 143, 340, 1113, 1188, 353, 97]
+
+
+# ------------------------------------------------------------------ label sets
+def test_split_counts_replay_the_real_reveal():
+    from smile_core import PoolState
+    from bench import make_schedule
+    st, rng = PoolState(np.arange(500), np.arange(500, 510)), np.random.default_rng(0)
+    for _, k in make_schedule(ml.BUDGETS, ml.STEP):
+        st.reveal(st.unlabeled[:k], 0.2, rng)
+        if st.n_labeled in ml.BUDGETS:
+            assert ml.split_counts(st.n_labeled) == (len(st.train_ids), len(st.val_ids))
+    assert ml.split_counts(100) == (77, 23)
+
+
+def test_committed_label_sets_are_pool_images():
+    L, S = mv.load_labelsets(mv.LABELS), ns.load_split(ns.SPLIT)
+    for tr, va in L.values():
+        assert all(S[i]["split"] == "pool" for i in tr + va)
+
+
+# ------------------------------------------------------------------ model
+def test_two_starts_differ_only_in_the_encoder(monkeypatch):
+    torch = pytest.importorskip("torch"); pytest.importorskip("segmentation_models_pytorch")
+    import torchvision
+    import al_pipeline as alp
+    from torchvision.models import ResNet18_Weights
+    fake = torchvision.models.resnet18(weights=None).state_dict()      # offline stand-in for the ImageNet file
+    monkeypatch.setattr(ResNet18_Weights, "get_state_dict", lambda self, **k: fake)
+    sd = {}
+    for a in ("resnet18unet_random", "resnet18unet_imagenet"):
+        alp.seed_everything(5)
+        m = alp.build_unet(alp.Config(arch=a)); sd[a] = {k: v.clone() for k, v in m.state_dict().items()}
+        assert m(torch.rand(2, 1, 64, 64)).shape == (2, 1, 64, 64) and not m.prob_head
+    r, i = sd.values()
+    diff = {k for k in r if not torch.equal(r[k], i[k])}
+    assert diff and all(".encoder." in k for k in diff)
+    assert all(torch.equal(i["net.net.encoder." + k], v) for k, v in fake.items() if not k.startswith("fc."))
+
+
+# ------------------------------------------------------------------ statistics on made-up scores with a known answer
+def rows(S, name, budget, small, large=0.95):
+    out = []
+    for i, r in S.items():
+        if r["split"] == "test":
+            g = r["gt_px_crop"]
+            tp = 0 if g == 0 else int(round(g * (small if ns.group(g) == "small" else large)))
+            out.append(dict(run=name, budget=budget, id=i, gt_px=g, **{f"{q}_a{a}": tp for q in ("pred_px", "tp") for a in (0, 50)}))
+    return out
+
+
+def test_sizeaware_stats_sequence():
+    S = ns.load_split(ns.SPLIT)
+    pool = [i for i, r in S.items() if r["split"] == "pool"][:100]
+    base = dict(random=.80, smile=.60, sizesmile=.75, sizequota=.80, entropy=.70)
+
+    def make(level):
+        return {(s, k): {b: dict(rows=rows(S, s, b, v + .001 * ((k * 7 + len(s)) % 5)), labelled=pool[:b]) for b in ns.BUDGETS}
+                for s, v in level.items() for k in ns.SEEDS}
+    r = ss.analyse(make(base), S)
+    assert r["primary"]["P1"]["significant"] and r["primary"]["P1"]["guard"]["ok"]
+    assert r["primary"]["P2"]["tested"] and not r["primary"]["P2"]["significant"]
+    assert "shown" in ss.report(r)
+    r = ss.analyse(make(dict(base, sizesmile=.55, sizequota=.90)), S)      # P1 fails -> P2 may not be claimed
+    assert not r["primary"]["P1"]["significant"] and not r["primary"]["P2"]["tested"] and not r["primary"]["P2"]["significant"]
+
+
+def test_contrasts_by_hand():
+    T = np.zeros((4, 2, 12))                                   # cells: s_bce, s_dice, i_bce, i_dice; sources: random, smile
+    T[:, 0] = np.array([.80, .82, .86, .90])[:, None]
+    T[:, 1] = np.array([.60, .70, .80, .88])[:, None]
+    c = {k: round(float(v[0]), 6) for k, v in mvs.contrasts(T).items()}
+    assert c["M1"] == .19 and c["M2"] == .18 and c["start"] == .13 and c["loss"] == .06
+    assert c["interaction"] == 0.0 and c["selection"] == .1 and c["model_minus_selection"] == .09
+
+
+def test_mvs_check_refuses_incomplete_and_wrong_labels(tmp_path):
+    S, L = ns.load_split(ns.SPLIT), mv.load_labelsets(mv.LABELS)
+    d = tmp_path / "per_image"; d.mkdir()
+    n = mv.key("scratch_bce", "random", 10, 24)
+    P = rows(S, n, 24, .8)
+    with open(d / f"{n}.csv", "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(P[0])); w.writeheader(); w.writerows(P)
+    tr, va = mv.label_ids(L, "random", 10, 24)
+    J = dict(train_ids=tr, val_ids=va, arch="resnet18unet_random", dice_weight=0.0, epochs=24, pred_md5="x")
+    (d / f"{n}.json").write_text(json.dumps(J))
+    bad, ok = mvs.check(str(tmp_path), L, S, allow_no_preds=True)
+    assert list(ok) == [("scratch_bce", "random", 10, 24)] and len(bad) == 287
+    (d / f"{n}.json").write_text(json.dumps(dict(J, train_ids=tr[::-1])))
+    assert not mvs.check(str(tmp_path), L, S, allow_no_preds=True)[1]
+
+
+# ------------------------------------------------------------------ end to end on tiny random images (minutes on a CPU)
+@pytest.fixture(scope="module")
+def tiny(tmp_path_factory):
+    d = tmp_path_factory.mktemp("data")
+    rng = np.random.default_rng(0)
+    X, Y = rng.normal(130, 5, (4591, 64, 64)).clip(0, 255).astype(np.uint8), np.zeros((4591, 64, 64), np.uint8)
+    for i in range(0, 4591):
+        r = 2 + i % 9
+        Y[i, 30 - r:30 + r, 30 - r:30 + r] = 1
+    X[Y > 0] = 30
+    np.save(d / "images_u8.npy", X); np.save(d / "masks_u8.npy", Y)
+    return d
+
+
+def run(*a):
+    r = subprocess.run([sys.executable, *a], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    return r.stdout
+
+
+def test_bench_new_arms_end_to_end_and_resume(tiny, tmp_path):
+    split = tmp_path / "split.csv"
+    split.write_text("id,split\n" + "".join(f"{i},{'test' if i >= 4571 else 'pool' if i < 400 else 'pool'}\n" for i in range(4591)))
+    cmd = [f"{KB}/bench.py", "--data", str(tiny), "--out_root", str(tmp_path / "o"), "--split_csv", str(split), "--n_test", "20",
+           "--proxy_csv", f"{REPO}/docs/results/sizeaware/size_proxy.csv", "--arch", "builtin", "--feature_weights", "none",
+           "--epochs", "1", "--lr_decay", "", "--max_samples_per_epoch", "64", "--num_workers", "0", "--seeds", "10"]
+    run(*cmd, "--strategies", "random,entropy,sizequota,sizesmile", "--budgets", "4,6")
+    R = tmp_path / "o" / "runs"
+    st = lambda s: json.load(open(R / f"{s}_rs10" / "state.json"))
+    assert st("entropy")["train_ids"][:3] == st("random")["train_ids"][:3]      # first budget: same draw as Random
+    z = np.load(R / "entropy_rs10" / "entropy_after_round00.npz")
+    first4 = set(np.load(R / "entropy_rs10" / "selection_step000.npz")["selected_abs"].tolist())
+    want = [int(i) for i in z["ids"][np.argsort(-z["scores"], kind="stable")] if int(i) not in first4][:2]
+    assert np.load(R / "entropy_rs10" / "selection_step001.npz")["selected_abs"].tolist() == want
+    out = run(*cmd, "--strategies", "entropy,sizequota", "--budgets", "4,6")
+    assert out.count("-> skip") == 2
+
+
+def test_model_vs_selection_end_to_end_and_resume(tiny, tmp_path):
+    pytest.importorskip("segmentation_models_pytorch")
+    w = os.path.expanduser("~/.cache/torch/hub/checkpoints/resnet18-f37072fd.pth")
+    if not os.path.exists(w):
+        pytest.skip("ImageNet weights not cached")
+    cmd = [f"{KB}/model_vs_selection.py", "--data", str(tiny), "--out_root", str(tmp_path), "--seeds", "10", "--budgets", "24",
+           "--epochs", "1", "--lr_decay", "", "--max_samples_per_epoch", "64", "--num_workers", "0"]
+    run(*cmd)
+    files = sorted(os.listdir(tmp_path / "per_image"))
+    assert len(files) == 16 and not any(f.endswith(".tmp") for f in files)
+    J = json.load(open(tmp_path / "per_image" / f"{mv.key('imagenet_dicebce', 'smile', 10, 24)}.json"))
+    assert (len(J["train_ids"]), len(J["val_ids"])) == ml.split_counts(24)
+    z = np.load(tmp_path / "preds" / f"{mv.key('imagenet_dicebce', 'smile', 10, 24)}.npz")
+    assert mv.pack_md5(z["packed"]) == J["pred_md5"]
+    assert "===" not in run(*cmd)                                              # everything done -> nothing trained again
