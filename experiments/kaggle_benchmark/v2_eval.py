@@ -38,6 +38,7 @@ KEEP_W = 254                       # columns 0..253 (edge_eval.IGNORE_COLS = 254
 AREAS = (0, 50)
 COMPARATORS = ("smile", "random")
 ARMS = ("smile6x4", "smilehyb", "smilelocal", "typiclust")
+SIZE_AWARE = ("sizesmile", "sizequota", "entropy")            # docs/results/sizeaware_protocol.md
 COLLAPSE_ZERO = 18                 # model "collapsed" if >= 18 of the 36 small images have 0 predicted px (A = 50)
 
 
@@ -64,7 +65,7 @@ def csv_valid(P, test_ids, budget):
             and all(int(x["budget"]) == budget for x in P))
 
 
-def find_runs(roots, keep=COMPARATORS + ARMS):
+def find_runs(roots, keep=COMPARATORS + ARMS + SIZE_AWARE):
     runs = {}
     for root in roots:
         for rd in sorted(glob.glob(os.path.join(root, "*_rs*"))):

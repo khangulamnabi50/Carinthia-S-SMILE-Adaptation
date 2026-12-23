@@ -1,0 +1,154 @@
+# ============================================================================
+#  Paper 2: model or selection? (4 models x 2 label sources x 3 budgets x 12 seeds), new split.  ONE Kaggle cell, resumable
+#  Protocol (frozen before any run): docs/results/model_vs_selection_protocol.md   Run steps: experiments/kaggle_benchmark/TWO_PAPERS.md
+#  Settings: Accelerator = GPU T4 x2, Internet = On.
+#  Inputs: 1) Carinthia-S dataset (carinthia_s_full.pkl). No older notebook output is needed.
+#          2) from session 2 on: the output of the previous version of THIS notebook (resume)
+#  Output: /kaggle/working/mvs_out (keep for resume) + /kaggle/working/mvs_results.zip (send this)
+# ============================================================================
+import csv, glob, hashlib, json, os, shutil, subprocess, sys, threading, time
+T0 = time.time()
+
+CODE_COMMIT  = "cf5de4100c228fc7885fd9a2a8244068415f55e2"   # pinned: every session must use exactly this code
+N_GPUS       = 2                 # each GPU works through its own seeds
+TRAIN_STOP_H = 11.3              # no training starts that would end after this (session hours); Kaggle kills at 12 h
+SMOKE        = False             # True = short test (seeds 10-11, budget 24, 2 epochs); its numbers mean nothing
+
+SEEDS      = list(range(10, 22))
+SPLIT_MD5  = "e495ef87716dc10bd45514a62381a887"     # frozen split file
+REPO, CACHE = "/kaggle/working/repo", "/tmp/cache"
+OUT = "/kaggle/working/mvs_smoke" if SMOKE else "/kaggle/working/mvs_out"
+TAG = os.path.basename(OUT)
+md5 = lambda p: hashlib.md5(open(p, "rb").read()).hexdigest()
+
+
+def sh(args, prefix="", env=None):
+    p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
+                         env={**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONWARNINGS": "ignore", **(env or {})})
+    for line in p.stdout:
+        print(prefix + line, end="", flush=True)
+    return p.wait()
+
+
+def sh_ok(args):
+    if sh(args):
+        raise RuntimeError(f"failed: {' '.join(args)}")
+
+
+def parallel(jobs):
+    """jobs = [(prefix, args, env)] -> run at the same time, stream output with a prefix, return exit codes."""
+    codes = [None] * len(jobs)
+    def go(i, j):
+        codes[i] = sh(j[1], j[0], j[2])
+    th = [threading.Thread(target=go, args=(i, j)) for i, j in enumerate(jobs)]
+    [t.start() for t in th]; [t.join() for t in th]
+    return codes
+
+
+# 1) GPU + segmentation_models_pytorch (torch, torchvision and numpy stay as Kaggle ships them)
+import torch, numpy, torchvision
+assert torch.cuda.is_available(), "No GPU: Settings -> Accelerator -> GPU T4 x2, then restart the session"
+n_vis = torch.cuda.device_count()
+if N_GPUS > n_vis:
+    print(f"only {n_vis} GPU visible -> N_GPUS = {n_vis}")
+    N_GPUS = n_vis
+print("GPU:", torch.cuda.get_device_name(0), "x", n_vis, "| torch", torch.__version__, "| N_GPUS used", N_GPUS)
+from importlib.metadata import version      # what pip itself sees (torch.__version__ can carry an extra +cu label)
+open("/tmp/pin.txt", "w").write("".join(f"{p}=={version(p)}\n" for p in ("torch", "torchvision", "numpy")))
+sh_ok([sys.executable, "-m", "pip", "install", "-q", "-c", "/tmp/pin.txt", "segmentation-models-pytorch==0.5.0"])
+
+# 2) code + frozen files
+shutil.rmtree(REPO, ignore_errors=True)
+sh_ok(["git", "init", "-q", REPO])
+sh_ok(["git", "-C", REPO, "fetch", "-q", "--depth", "1",
+       "https://github.com/khangulamnabi50/carinthia-s-smile-adaptation.git", CODE_COMMIT])
+sh_ok(["git", "-C", REPO, "checkout", "-q", "FETCH_HEAD"])
+B, SPLIT = f"{REPO}/experiments/kaggle_benchmark", f"{REPO}/docs/results/newsplit/split_g1.csv"
+commit = subprocess.check_output(["git", "-C", REPO, "rev-parse", "HEAD"], text=True).strip()
+assert commit == CODE_COMMIT, f"wrong code commit {commit}"
+for rd in {os.path.dirname(p) for p in glob.glob(f"/kaggle/input/**/{TAG}/per_image", recursive=True)}:     # attached sessions
+    cp = f"{rd}/code_commit.txt"
+    prev = open(cp).read().strip() if os.path.exists(cp) else "unknown"
+    assert prev == CODE_COMMIT, f"{rd} was made with other code ({prev}): stop and tell Claude in the thread"
+assert md5(SPLIT) == SPLIT_MD5, "split_g1.csv is not the frozen file: stop and tell Claude in the thread"
+sys.path[:0] = [B, f"{REPO}/src", f"{REPO}/baselines"]
+import model_vs_selection as mv
+labels = mv.load_labelsets(mv.LABELS)
+missing = [(s, k) for s in mv.SOURCES for k in SEEDS if (s, k) not in labels]
+assert SMOKE or not missing, (f"label sets missing for {missing}: the new-split run is not finished yet. "
+                              "Only SMOKE = True is allowed; ask in the thread for the final notebook")
+print("code commit", commit, "| frozen split OK | label sets", len(labels), "of", 2 * len(SEEDS))
+
+# 3) environment vs V1 (a newer Kaggle image is a disclosed deviation, not a stop)
+import sklearn, scipy
+v1 = json.load(open(f"{REPO}/docs/results/kaggle_benchmark_v1/env_versions.json"))
+now = dict(torch=torch.__version__, torchvision=torchvision.__version__, numpy=numpy.__version__,
+           sklearn=sklearn.__version__, scipy=scipy.__version__, python=sys.version.split()[0])
+diff = {k: (v1.get(k), v) for k, v in now.items() if v1.get(k) != v}
+print("env differs from V1:" if diff else "env identical to V1 for", diff or list(now))
+
+now["segmentation_models_pytorch"] = __import__("segmentation_models_pytorch").__version__
+assert now["segmentation_models_pytorch"] == "0.5.0", "wrong segmentation_models_pytorch version: restart the session"
+
+# 4) data + check that this pkl is the one the split was made for (defect pixels of every image, full and cropped)
+pk = glob.glob("/kaggle/input/**/carinthia_s_full.pkl", recursive=True)
+assert pk, "carinthia_s_full.pkl not found: '+ Add Input' -> Your Datasets -> your Carinthia dataset"
+sys.path.insert(0, f"{REPO}/src")
+import smile_core
+meta = smile_core.build_cache(pk[0], CACHE)
+Y = numpy.load(meta["msk_path"], mmap_mode="r")
+rows = list(csv.DictReader(open(SPLIT, newline="")))
+bad = [r["id"] for r, m in zip(rows, Y) if (int((m > 0).sum()), int((m[:, :254] > 0).sum())) != (int(r["gt_px"]), int(r["gt_px_crop"]))]
+assert len(rows) == len(Y) and not bad, f"{len(bad)} masks differ from the split file (first ids {bad[:5]}): stop, tell Claude"
+print(f"data OK: {len(Y)} masks match the split file | pool {sum(r['split'] == 'pool' for r in rows)} / "
+      f"test {sum(r['split'] == 'test' for r in rows)}")
+
+# 5) resume from a previous version of THIS notebook: finished models only
+for sub in ("per_image", "preds"):
+    os.makedirs(f"{OUT}/{sub}", exist_ok=True)
+    for f in glob.glob(f"/kaggle/input/**/{TAG}/{sub}/*", recursive=True):
+        if not f.endswith(".tmp") and not os.path.exists(f"{OUT}/{sub}/{os.path.basename(f)}"):
+            shutil.copy(f, f"{OUT}/{sub}/")
+open(f"{OUT}/code_commit.txt", "w").write(CODE_COMMIT)          # written before training, checked on resume
+n_models = lambda: len(glob.glob(f"{OUT}/per_image/*.json"))
+print("finished models carried over:", n_models())
+
+# 6) ImageNet weights: downloaded once here (sha256 checked by torchvision), so both workers find them on disk
+from torchvision.models import ResNet18_Weights
+ResNet18_Weights.IMAGENET1K_V1.get_state_dict(progress=False, check_hash=True)
+
+# 7) training + scoring, each GPU its own seeds
+seeds = SEEDS[:2] if SMOKE else SEEDS
+extra = ["--budgets", "24", "--epochs", "2", "--lr_decay", "1"] if SMOKE else []
+codes = parallel([(f"[g{g}] ", [sys.executable, f"{B}/model_vs_selection.py", "--data", pk[0], "--cache_dir", CACHE, "--out_root", OUT,
+                   "--seeds", ",".join(map(str, seeds[g::N_GPUS])), "--deadline", str(T0 + TRAIN_STOP_H * 3600), *extra],
+                  {"CUDA_VISIBLE_DEVICES": str(g)}) for g in range(N_GPUS) if seeds[g::N_GPUS]])
+if any(codes):
+    raise RuntimeError(f"a worker failed (exit codes {codes}); see the log above")
+
+# 8) pre-registered analysis: prints NO comparison before all 288 models are complete and valid.
+#    Smoke test: the same validity check on the smoke models only, never an analysis
+subset = ["--seeds", ",".join(map(str, seeds)), "--budgets", "24", "--epochs", "2"] if SMOKE else []
+sh_ok([sys.executable, f"{B}/model_vs_selection_stats.py", "--out_root", OUT, *subset])
+
+# 9) session info + small zip (without the prediction files) -> download and send
+du = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk("/kaggle/working") for f in fs) / 1e9
+json.dump(dict(commit=commit, split_md5=SPLIT_MD5, labelsets_md5=md5(mv.LABELS), env_now=now,
+               env_diff_vs_v1={k: list(v) for k, v in diff.items()}, n_gpus=N_GPUS, models=n_models(),
+               hours=round((time.time() - T0) / 3600, 2), output_gb=round(du, 2), smoke=SMOKE),
+          open(f"{OUT}/session_info_{int(T0)}.json", "w"), indent=2)
+small = f"{OUT}_results"
+shutil.rmtree(small, ignore_errors=True)
+shutil.copytree(OUT, small, ignore=shutil.ignore_patterns("*.npz", "*.tmp"))
+shutil.make_archive(small, "zip", small)
+shutil.move(f"{small}.zip", "/kaggle/working/mvs_smoke_results.zip" if SMOKE else "/kaggle/working/mvs_results.zip")
+shutil.rmtree(small)
+chk = json.load(open(f"{OUT}/stats/check.json"))
+times = [json.load(open(p))["train_seconds"] for p in glob.glob(f"{OUT}/per_image/*.json")]
+print(f"\nsession {(time.time() - T0) / 3600:.2f} h | {n_models()} models | mean training {sum(times) / max(len(times), 1):.0f} s | {du:.1f} GB")
+shutil.rmtree(REPO, ignore_errors=True)
+if SMOKE:
+    print("SMOKE OK -> send the log in the thread" if chk["subset_valid"] and chk["models_ok"] == 16 else "SMOKE FAILED -> send the log in the thread")
+else:
+    print("DONE -> send mvs_results.zip" if chk["complete_and_valid"]
+          else "PAUSED -> send mvs_results.zip, attach this notebook's own output, Save & Run All again")

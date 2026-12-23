@@ -1,0 +1,117 @@
+# Paper 1: size-aware image selection for small defects (frozen before any run)
+
+Written Dec 23 2026, before any model of the new arms was trained. Changes go in section 9 with date and what had been seen.
+
+Code: `experiments/kaggle_benchmark/` (`sizeaware.py`, `bench.py`, `v2_eval.py score`, `sizeaware_stats.py`), tests in `tests/`.
+Notebook: `notebooks/kaggle_sizeaware.ipynb`. Run steps: `experiments/kaggle_benchmark/TWO_PAPERS.md`.
+
+**What is known at freeze time.** The new-split run (`newsplit_protocol.md`) supplies the SMILE and Random runs used here. 220 of its
+264 models exist, and its logs show single-model test scores. No SMILE-vs-Random comparison on this split has been computed or looked at.
+If anyone opens one before this file is on `main`, that must be written in section 9.
+
+## 1. Question
+
+On the old split, SMILE scored lower than Random on small defects (1-300 px): F1 0.673 vs 0.794, 0/10 seeds higher (`small_defect.md`).
+SMILE also labelled fewer small-defect images (2.0 vs 10.1 at 100 labels).
+
+1. Does spreading the labels over **estimated defect sizes** repair SMILE's small-defect deficit?
+2. Does the same quota improve on plain Random?
+
+**What the old data suggest, stated in advance.** For Random, small-defect F1 hardly changed between 4 and 100 labels (0.77 at 4,
+0.82 at 24, 0.82 at 100) while the number of labelled small-defect images rose from 0.5 to 10. TypiClust labelled 8.2 of them at
+100 and still scored 0.77. So more small-defect images alone may not help. Question 2 may well end as "not shown". Question 1 has more room.
+
+## 2. Arms
+
+| Arm | Rule | Status |
+| :--- | :--- | :--- |
+| `random`, `smile` | as in `newsplit_protocol.md` | reused, not retrained |
+| **`sizesmile`** | size quota, SMILE inside a size bin | new |
+| **`sizequota`** | size quota, uniform random inside a size bin | new |
+| `entropy` | model feedback: the most uncertain images | new, literature baseline |
+
+* **Quota.** Images are labelled in the same steps as before (4 or fewer). Every pick goes to the size bin with the fewest labels so far,
+  ties at random. SMILE inside a bin is the unchanged `run_smile`; a bin with fewer than 30 unlabelled images uses random picks.
+* **Entropy.** The first 4 labels are the same draw as Random. After that, the model of the previous budget scores each pool image by the
+  mean of its 50 highest pixel entropies (columns 0-253), and the highest are labelled. The 50 equals the frozen 50 px filter. A mean over
+  the whole image would favour large defects. This arm looks at the model; the others do not.
+
+## 3. Size estimate (no label, no model)
+
+Blur (sigma 1), take pixels further than **K = 6** robust units (median absolute deviation + 0.5) from the image median, keep the largest
+connected component touching the central half of the image, count its pixels. Bins in px: 0; 1-149; 150-299; 300-599; 600-1199; 1200-2399;
+2400-4799; 4800 and more. File: `docs/results/sizeaware/size_proxy.csv` (all 4,591 images, md5 in the notebook), made from the original
+Zenodo images by `sizeaware.py`.
+
+**K was not chosen blindly.** On *pool* images of this split, with their masks, K = 4, 6, 8, 12 separated small from large defects with AUROC
+0.94, 0.96, 0.96, 0.90, and K = 6 gave the best mask overlap. No test image was used for this choice, but a user without any mask could not have made
+it. The paper must say so. Simulated `sizequota` label sets on the pool (300 draws for K = 6, 100 for the others, 2,000 for Random), mean count:
+
+| | small-defect images at 50 / 100 labels | empty at 50 / 100 | > 2400 px at 50 / 100 |
+| :--- | :--- | :--- | :--- |
+| Random | 4.1 / 7.9 | 2.5 / 4.9 | 6.8 / 13.8 |
+| **K = 6** | **9.5 / 18.9** | 6.0 / 12.0 | 11.8 / 23.7 |
+| K = 4 | 13.9 / 28.2 | 6.0 / 12.1 | 8.2 / 16.2 |
+| K = 8 | 6.7 / 13.3 | 5.8 / 11.8 | 14.9 / 29.5 |
+| K = 12 | 2.6 / 5.0 | 4.4 / 9.2 | 19.5 / 38.9 |
+
+The quota therefore also adds empty and very large images; the experiment tests the whole rule, not "more small images" alone.
+
+## 4. Training and scoring
+
+Identical to the new-split run: split `split_g1.csv` (3,591 pool, 1,000 test with 80 small, 871 large, 49 empty), seeds 10-21, budgets 4-100,
+AtomAI U-Net, 24 epochs, final weights, scoring `ign|50` by `v2_eval.py`. New: 3 arms × 12 seeds × 11 budgets = 396 models.
+Runs go arm by arm: `sizesmile`, `sizequota`, `entropy`.
+
+## 5. Tests (unit = seed, n = 12, paired; quantity = small-defect F1 averaged over the 11 budgets)
+
+| | Hypothesis | Test |
+| :--- | :--- | :--- |
+| **P1 (primary)** | `sizesmile` > `smile` | exact one-sided Wilcoxon, 0.05 |
+| **P2 (primary, second)** | `sizequota` > `random` | the same, **tested only if P1 is significant** (fixed sequence) |
+| S (secondary) | `sizesmile` vs `random`; `entropy` vs `random`; `sizequota` vs `entropy` | exact two-sided, Holm over three |
+
+**Guard.** P1 or P2 may be called an improvement "without losing overall quality" only if the 90 % paired-t interval of the pooled-IoU AULC
+(4-50 labels, arm − parent) stays above −0.01. Sensitivity without decision: no 50 px filter; without the 20 small test images with
+large grey mask areas. Everything else is descriptive.
+
+**Rules against bias.** Fixed sample size, no early stop. `sizeaware_stats.py` computes nothing until all 396 new and 264 parent models are
+complete and valid. No model is dropped for a poor score. The new-split result is reported from its own protocol and is not re-tested here.
+
+## 6. Power (simulated: normal differences, n = 12, one-sided 0.05)
+
+| True gain | P1, SD 0.13 (old spread of arm − SMILE) | P2, SD 0.05 (√2 × old spread of Random) |
+| :--- | :--- | :--- |
+| 0.12 (whole old deficit) | 0.88 | > 0.99 |
+| 0.06 (half) | 0.41 | 0.98 |
+| 0.04 | 0.24 | 0.81 |
+| 0.03 | - | 0.58 |
+
+P2 values ignore the P1 gate. Gains below about 0.04 over Random will probably be missed.
+
+## 7. Reading the outcome
+
+| P1 | P2 | Message |
+| :--- | :--- | :--- |
+| shown | shown | The size quota repairs SMILE and also beats Random on small defects of Carinthia-S. |
+| shown | not shown | The quota repairs diversity sampling; a gain over Random is not shown. |
+| not shown | not tested | Spreading labels over estimated sizes was not shown to repair the deficit. Report intervals, not "no effect". |
+
+If the new-split run does not confirm SMILE's deficit, P1 has little to repair; the paper then reports both results as they are.
+
+## 8. Limits and closest work
+
+One dataset, one U-Net, up to 100 labels, in-distribution. K was tuned with pool masks. The test images come from the same dataset, not from new wafers.
+
+**Not new here:** threshold masks as proxies for selection, used by Nath et al. ([arXiv 2209.06285](https://arxiv.org/abs/2209.06285)); cluster-then-pick
+one-shot selection, Jin et al. ([doi 10.1016/j.knosys.2022.108278](https://doi.org/10.1016/j.knosys.2022.108278)); balancing small and large objects in the
+loss, SOSNet ([doi 10.1109/TNNLS.2023.3338732](https://doi.org/10.1109/TNNLS.2023.3338732)); rareness-aware selection for semiconductor segmentation,
+Cai et al. ([arXiv 2507.17359](https://arxiv.org/abs/2507.17359)). A smallest-first rule was worse than Random in Bonkovic et al.
+([doi 10.3390/electronics15061196](https://doi.org/10.3390/electronics15061196)); ours is a quota, not smallest-first.
+**Our claim is limited to:** a quota over defect size estimated before labelling, with its effect measured separately on small defects.
+
+## 9. Amendment log
+
+| Date | Change | Results seen? |
+| :--- | :--- | :--- |
+| 2026-12-23 | Protocol frozen | none of the new arms trained; no comparison on this split seen |

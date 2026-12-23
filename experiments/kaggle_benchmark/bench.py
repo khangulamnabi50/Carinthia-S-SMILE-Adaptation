@@ -64,7 +64,8 @@ def parse_args():
     ap.add_argument("--cache_dir", default="/tmp/cache")
     ap.add_argument("--out_root", required=True)
     ap.add_argument("--strategies", default="smile,random",
-                    help="comma list from smile,random,kcenter,typiclust + v2 arms smile6x4,smilehyb,smilelocal")
+                    help="comma list from smile,random,kcenter,typiclust + v2 arms smile6x4,smilehyb,smilelocal "
+                         "+ size-aware protocol arms sizesmile,sizequota,entropy")
     ap.add_argument("--seeds", default="0,1,2,3,4")
     ap.add_argument("--budgets", default="4,8,12,16,20,24,30,40,50,75,100")
     ap.add_argument("--step", type=int, default=4, help="labels acquired per selection step")
@@ -75,6 +76,8 @@ def parse_args():
     ap.add_argument("--split_csv", default="",
                     help="frozen split file with columns id,split (pool|test), e.g. docs/results/newsplit/split_g1.csv. "
                          "Replaces make_splits; --n_test must match. --split_seed still seeds selection / val split")
+    ap.add_argument("--proxy_csv", default="",
+                    help="frozen size estimates (docs/results/sizeaware/size_proxy.csv); needed by sizesmile / sizequota")
     ap.add_argument("--time_limit_h", type=float, default=11.0, help="stop before starting work that would pass this")
     ap.add_argument("--feature_weights", default="imagenet", choices=["imagenet", "none"],
                     help="'none' = random-init ResNet18, ONLY for offline smoke tests")
@@ -95,6 +98,7 @@ def parse_args():
 
 
 V2_SMILE_ARMS = ("smile6x4", "smilehyb", "smilelocal")     # v2_arms.py; docs/results/v2_protocol.md
+SIZE_ARMS = ("sizesmile", "sizequota")                     # sizeaware.py; docs/results/sizeaware_protocol.md
 
 
 # ----------------------------------------------------------------------------- data
@@ -215,6 +219,11 @@ def _select_in_child(code_dir, strategy, feats, k, seed, n_items, kw):
         keep = {kk: info[kk] for kk in ("embedding", "labels", "quota", "n_clusters", "n_random", "random_local")
                 if kk in info}
         return np.asarray(local), keep
+    if strategy in SIZE_ARMS:                    # size-aware protocol arms (sizeaware.py, next to this file)
+        if HERE not in sys.path:
+            sys.path.insert(0, HERE)
+        import sizeaware
+        return sizeaware.select(strategy, feats, k, seed, **kw)
     if strategy == "typiclust":                  # optional literature baseline (typiclust.py, next to this file)
         if HERE not in sys.path:
             sys.path.insert(0, HERE)
@@ -272,6 +281,21 @@ def predict_test(alp, model, X, test, device, amp):
     return np.concatenate(out)
 
 
+def entropy_rank(args, cfg, run_dir, prev_round, X, pool, device, alp):
+    """{image id: entropy score} of the checkpoint of round `prev_round` for every pool image (saved for the record)."""
+    import torch
+    import sizeaware
+    model = alp.build_unet(cfg)
+    model.load_state_dict(torch.load(os.path.join(run_dir, f"unet_round{prev_round:02d}.pth"), map_location="cpu"))
+    t0 = time.time()
+    s = sizeaware.entropy_scores(alp, model, X, pool, device, cfg.amp)
+    np.savez_compressed(os.path.join(run_dir, f"entropy_after_round{prev_round:02d}.npz"), ids=pool, scores=s)
+    print(f"   entropy of {len(pool)} pool images from round {prev_round} model ({time.time() - t0:.0f}s)", flush=True)
+    del model
+    alp.free()
+    return dict(zip((int(i) for i in pool), s.tolist()))
+
+
 def run_one(args, strategy, run_seed, budgets, feats, meta, device, t_start, alp, sc, segm, select, feats_max=None):
     import torch
     if strategy == "smilelocal":
@@ -279,6 +303,8 @@ def run_one(args, strategy, run_seed, budgets, feats, meta, device, t_start, alp
         feats = feats_max
     run_dir = os.path.join(args.out_root, "runs", f"{strategy}_rs{run_seed}")
     os.makedirs(run_dir, exist_ok=True)
+    if HERE not in sys.path:
+        sys.path.insert(0, HERE)
     cfg = alp.Config(pkl_path=args.data, cache_dir=args.cache_dir, run_dir=run_dir, n_test=args.n_test,
                      seed=args.split_seed, strategy=strategy, init_batch=args.step, round_batch=args.step,
                      n_rounds=len(budgets) - 1, arch=args.arch, max_epochs=args.epochs,
@@ -297,7 +323,9 @@ def run_one(args, strategy, run_seed, budgets, feats, meta, device, t_start, alp
                                   "smilehyb": "per step r=floor((n0+k)/4)-floor(n0/4) uniform random + k-r SMILE",
                                   "smilelocal": "SMILE on max-pooled ResNet18 layer4 features "
                                                 "(features/resnet18_imagenet_maxpool.*)"}[strategy],
-                       "protocol": "docs/results/v2_protocol.md"} if strategy in V2_SMILE_ARMS else {})),
+                       "protocol": "docs/results/v2_protocol.md"} if strategy in V2_SMILE_ARMS else {}),
+                   **({"sizeaware_arm": strategy, "protocol": "docs/results/sizeaware_protocol.md"}
+                      if strategy in SIZE_ARMS + ("entropy",) else {})),
               open(os.path.join(run_dir, "bench_config.json"), "w"), indent=2)
 
     state_p = os.path.join(run_dir, "state.json")
@@ -315,6 +343,11 @@ def run_one(args, strategy, run_seed, budgets, feats, meta, device, t_start, alp
 
     X = np.load(meta["img_path"], mmap_mode="r")
     Y = np.load(meta["msk_path"], mmap_mode="r")
+    bins = None
+    if strategy in SIZE_ARMS:
+        import sizeaware
+        bins = sizeaware.load_bins(args.proxy_csv, meta["n"])
+    ent_scores = None                                          # entropy arm: image id -> score of the last model
     sched = make_schedule(budgets, args.step)
     sel_seed_base = args.split_seed * 1000 + 100003 * run_seed
     for bi, b in enumerate(budgets):
@@ -338,10 +371,21 @@ def run_one(args, strategy, run_seed, budgets, feats, meta, device, t_start, alp
                 kw["n_random"] = v2_arms.hybrid_n_random(state.n_labeled, k)
             if strategy == "typiclust":
                 kw = dict(labeled_feats=feats[np.asarray(state.train_ids + state.val_ids, dtype=np.int64)])
+            if strategy in SIZE_ARMS:
+                kw = dict(bins_unlabeled=bins[ids], bins_labeled=bins[np.asarray(state.train_ids + state.val_ids, dtype=np.int64)],
+                          smile_kw=dict(n_clusters=None, max_clusters=cfg.smile_max_clusters,
+                                        perplexity=cfg.tsne_perplexity, pca_dim=cfg.pca_dim))
             print(f"   step {si:02d}: selecting {k} of {len(ids)} ({strategy}) ...", flush=True)
             beat(args)
-            local, info = select(strategy, feats[ids] if strategy != "random" else None, k,
-                                 sel_seed_base + si, len(ids), kw)
+            if strategy == "entropy" and bi > 0:       # the model trained at the previous budget ranks the pool; the
+                if ent_scores is None:                 # ranking is used until the next budget (labels still in steps)
+                    ent_scores = entropy_rank(args, cfg, run_dir, bi - 1, X, pool, device, alp)
+                import sizeaware
+                local, info = sizeaware.top_k_by_score([ent_scores[int(i)] for i in ids], k), {}
+            else:                                      # entropy at the first budget = the same draw as Random
+                local, info = select("random" if strategy == "entropy" else strategy,
+                                     feats[ids] if strategy not in ("random", "entropy") else None, k,
+                                     sel_seed_base + si, len(ids), kw)
             new_abs = ids[local]
             assert len(np.unique(new_abs)) == len(new_abs) == k and np.isin(new_abs, state.unlabeled).all()
             np.savez_compressed(os.path.join(run_dir, f"selection_step{si:03d}.npz"), selected_abs=new_abs,
@@ -349,12 +393,15 @@ def run_one(args, strategy, run_seed, budgets, feats, meta, device, t_start, alp
                                 embedding=info.get("embedding", np.empty((0, 2))).astype(np.float32),
                                 labels=info.get("labels", np.empty(0)),
                                 **({"n_random": info["n_random"], "random_local": info["random_local"]}
-                                   if "n_random" in info else {}))
+                                   if "n_random" in info else {}),
+                                **({"size_quota": info["size_quota"]} if "size_quota" in info else {}))
             state.reveal(new_abs, cfg.val_frac, np.random.default_rng(args.split_seed + 7919 * (si + 1) + 100003 * run_seed))
             state.save(state_p)
             extra = f" k={info['n_clusters']} quota={info['quota'].tolist()}" if "n_clusters" in info else ""
             if "n_random" in info:
                 extra += f" random={info['n_random']}"
+            if "size_quota" in info:
+                extra += f" size_quota={info['size_quota'].tolist()}"
             print(f"   step {si:02d}: +{k} -> {state.n_labeled} labeled ({time.time() - t0:.1f}s){extra}", flush=True)
 
         # ---------------- time guard (before the expensive part)
@@ -396,6 +443,7 @@ def run_one(args, strategy, run_seed, budgets, feats, meta, device, t_start, alp
               f" | train {tinfo['train_seconds']:.0f}s | check {diff:.1e}  [total {(time.time() - t_start) / 3600:.2f} h]",
               flush=True)
         beat(args)
+        ent_scores = None
         del model
         alp.free()
     return "done"
@@ -439,6 +487,8 @@ def main():
         return
     budgets = sorted({int(v) for v in args.budgets.split(",") if v})
     seeds = [int(s) for s in args.seeds.split(",") if s != ""]
+    if set(strategies) & set(SIZE_ARMS) and not args.proxy_csv:
+        raise SystemExit("sizesmile / sizequota need --proxy_csv")
     print(f"budgets {budgets} | step {args.step} | strategies {strategies} | seeds {seeds}")
 
     status = {}
