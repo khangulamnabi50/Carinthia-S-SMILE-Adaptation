@@ -95,12 +95,19 @@ now = dict(torch=torch.__version__, torchvision=torchvision.__version__, numpy=n
 diff = {k: (v1.get(k), v) for k, v in now.items() if v1.get(k) != v}
 print("env differs from V1:" if diff else "env identical to V1 for", diff or list(now))
 
+from importlib.metadata import distributions
+packages = {str(d.metadata["Name"]).lower(): d.version for d in distributions()}      # full list, saved with every session
+for prev in sorted(glob.glob(f"/kaggle/input/**/{TAG}/session_info_*.json", recursive=True)):
+    old = json.load(open(prev)).get("packages", {})
+    print("packages that differ from", os.path.basename(prev) + ":", {k: (old.get(k), packages.get(k)) for k in
+          ("torch", "torchvision", "numpy", "segmentation-models-pytorch", "timm", "scipy") if old and old.get(k) != packages.get(k)} or "none")
 now["segmentation_models_pytorch"] = __import__("segmentation_models_pytorch").__version__
 assert now["segmentation_models_pytorch"] == "0.5.0", "wrong segmentation_models_pytorch version: restart the session"
 
 # 4) data + check that this pkl is the one the split was made for (defect pixels of every image, full and cropped)
 pk = glob.glob("/kaggle/input/**/carinthia_s_full.pkl", recursive=True)
 assert pk, "carinthia_s_full.pkl not found: '+ Add Input' -> Your Datasets -> your Carinthia dataset"
+assert len(pk) == 1 or len({md5(p) for p in pk}) == 1, f"different carinthia_s_full.pkl files attached, remove the wrong one: {pk}"
 sys.path.insert(0, f"{REPO}/src")
 import smile_core
 meta = smile_core.build_cache(pk[0], CACHE)
@@ -111,12 +118,40 @@ assert len(rows) == len(Y) and not bad, f"{len(bad)} masks differ from the split
 print(f"data OK: {len(Y)} masks match the split file | pool {sum(r['split'] == 'pool' for r in rows)} / "
       f"test {sum(r['split'] == 'test' for r in rows)}")
 
-# 5) resume from a previous version of THIS notebook: finished models only
+# 5) resume from a previous version of THIS notebook: finished models only. The three files of a model always come from the same
+#    folder and must match their checksums and today's label ids; a model that fails this is trained again (scores play no part)
+def files_of(root, name):
+    return [f"{root}/per_image/{name}.csv", f"{root}/preds/{name}.npz", f"{root}/per_image/{name}.json"]      # json last
+
+
+def intact(root, name):
+    c, z, j = files_of(root, name)
+    try:
+        J = json.load(open(j))
+        with numpy.load(z) as Z:
+            ok = mv.pack_md5(Z["packed"]) == J["pred_md5"]
+        ids = mv.label_ids(labels, J["source"], J["seed"], J["budget"])
+        return ok and md5(c) == J["csv_md5"] and [J["train_ids"], J["val_ids"]] == [list(v) for v in ids]
+    except Exception as e:                     # missing or damaged file
+        print(f"   {name} in {root}: {type(e).__name__}: {e}")
+        return False
+
+
 for sub in ("per_image", "preds"):
     os.makedirs(f"{OUT}/{sub}", exist_ok=True)
-    for f in glob.glob(f"/kaggle/input/**/{TAG}/{sub}/*", recursive=True):
-        if not f.endswith(".tmp") and not os.path.exists(f"{OUT}/{sub}/{os.path.basename(f)}"):
-            shutil.copy(f, f"{OUT}/{sub}/")
+rejected = set()
+for j in sorted(glob.glob(f"/kaggle/input/**/{TAG}/per_image/*.json", recursive=True)):
+    root, name = os.path.dirname(os.path.dirname(j)), os.path.basename(j)[:-5]
+    if os.path.exists(f"{OUT}/per_image/{name}.json"):
+        continue
+    if intact(root, name):
+        for src, dst in zip(files_of(root, name), files_of(OUT, name)):
+            shutil.copy(src, dst + ".tmp"); os.replace(dst + ".tmp", dst)
+        rejected.discard(name)
+    else:
+        rejected.add(name)
+if rejected:
+    print(f"!! {len(rejected)} carried-over models are damaged or used other label ids; they are trained again: {sorted(rejected)}")
 open(f"{OUT}/code_commit.txt", "w").write(CODE_COMMIT)          # written before training, checked on resume
 n_models = lambda: len(glob.glob(f"{OUT}/per_image/*.json"))
 print("finished models carried over:", n_models())
@@ -143,6 +178,7 @@ sh_ok([sys.executable, f"{B}/model_vs_selection_stats.py", "--out_root", OUT, "-
 du = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk("/kaggle/working") for f in fs) / 1e9
 json.dump(dict(commit=commit, split_md5=SPLIT_MD5, labelsets_md5=md5(LABELSETS), labels_commit=LABELS_COMMIT, seeds=seeds, env_now=now,
                env_diff_vs_v1={k: list(v) for k, v in diff.items()}, n_gpus=N_GPUS, models=n_models(),
+               packages=packages, retrained_after_resume_check=sorted(rejected),
                hours=round((time.time() - T0) / 3600, 2), output_gb=round(du, 2), smoke=SMOKE),
           open(f"{OUT}/session_info_{int(T0)}.json", "w"), indent=2)
 small = f"{OUT}_results"
@@ -160,7 +196,7 @@ if SMOKE:
 elif chk["complete_and_valid"]:
     print("DONE -> send mvs_results.zip")
 elif chk["subset_valid"]:
-    print(f"PART 1 DONE ({chk['models_ok']} models, seeds {seeds[0]}-{seeds[-1]}) -> send mvs_results.zip and do NOT run again; "
+    print(f"PART 1 DONE ({chk['models_ok']} models, seeds {seeds}) -> send mvs_results.zip and do NOT run again; "
           "the notebook with seeds 20-21 comes in the thread. Keep this notebook's output")
 else:
     print("PAUSED -> send mvs_results.zip, attach this notebook's own output, Save & Run All again")
