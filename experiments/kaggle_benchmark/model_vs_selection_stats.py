@@ -59,10 +59,18 @@ def check(out_root, labels, S, allow_no_preds=False, seeds=mv.SEEDS, budgets=mv.
                         bad.append(f"{n}: labelled ids repeated or outside the pool"); continue
                     if (J["arch"], J["dice_weight"], J["epochs"]) != (arch, dw, epochs):
                         bad.append(f"{n}: wrong model, loss or epochs"); continue
+                    if J.get("csv_md5") != mv.file_md5(p + ".csv"):
+                        bad.append(f"{n}: score file changed after it was written"); continue
                     z = os.path.join(out_root, "preds", n + ".npz")
                     if os.path.exists(z):
-                        if mv.pack_md5(np.load(z)["packed"]) != J["pred_md5"]:
+                        with np.load(z) as Z:
+                            packed, shape, zid = Z["packed"], tuple(Z["shape"]), Z["ids"].tolist()
+                        if mv.pack_md5(packed) != J["pred_md5"] or zid != test:
                             bad.append(f"{n}: prediction file does not match"); continue
+                        px = np.unpackbits(packed, axis=1)[:, :shape[1] * shape[2]].reshape(shape)[:, :, :mv.KEEP_W].sum((1, 2))
+                        got = {int(x["id"]): int(x["pred_px_a0"]) for x in P}
+                        if [got[i] for i in test] != px.tolist():
+                            bad.append(f"{n}: scores do not come from the stored predictions"); continue
                     elif not allow_no_preds:
                         bad.append(f"{n}: prediction file missing"); continue
                     out[(c, s, k, b)] = P

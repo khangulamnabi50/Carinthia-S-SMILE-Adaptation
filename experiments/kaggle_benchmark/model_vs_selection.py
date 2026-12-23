@@ -69,6 +69,11 @@ def pack_md5(packed):
     return hashlib.md5(packed.tobytes()).hexdigest()
 
 
+def file_md5(path):
+    with open(path, "rb") as fh:
+        return hashlib.md5(fh.read()).hexdigest()
+
+
 def score_rows(name, budget, test, pred, gt, remove_small):
     rows = []
     for i, p, g in zip(test, pred, gt):
@@ -161,7 +166,7 @@ def main():
         write_atomic(p + ".json", lambda fh: json.dump(dict(
             cell=cell, source=source, seed=seed, budget=b, arch=arch, dice_weight=dice_w, train_ids=tr, val_ids=va,
             epochs=info["epochs"], train_seconds=info["train_seconds"], loss_curve=info["loss_curve"],
-            pred_md5=pack_md5(packed)), fh))
+            pred_md5=pack_md5(packed), csv_md5=file_md5(p + ".csv")), fh))
         print(f"    done in {time.time() - t0:.0f}s | F1 all test images {np.mean([r['f1_a50'] for r in rows]):.4f} "
               f"| {(time.time() - t00) / 3600:.2f} h", flush=True)
         del model

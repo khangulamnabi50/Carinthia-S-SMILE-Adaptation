@@ -160,12 +160,19 @@ def test_mvs_check_refuses_incomplete_and_wrong_labels(tmp_path):
     with open(d / f"{n}.csv", "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(P[0])); w.writeheader(); w.writerows(P)
     tr, va = mv.label_ids(L, "random", 10, 24)
-    J = dict(train_ids=tr, val_ids=va, arch="resnet18unet_random", dice_weight=0.0, epochs=24, pred_md5="x")
+    J = dict(train_ids=tr, val_ids=va, arch="resnet18unet_random", dice_weight=0.0, epochs=24, pred_md5="x",
+             csv_md5=mv.file_md5(d / f"{n}.csv"))
     (d / f"{n}.json").write_text(json.dumps(J))
     bad, ok = mvs.check(str(tmp_path), L, S, allow_no_preds=True)
     assert list(ok) == [("scratch_bce", "random", 10, 24)] and len(bad) == 287
     (d / f"{n}.json").write_text(json.dumps(dict(J, train_ids=tr[::-1])))
     assert not mvs.check(str(tmp_path), L, S, allow_no_preds=True)[1]
+    # an edited score file is refused
+    good = (d / f"{n}.csv").read_bytes()
+    (d / f"{n}.json").write_text(json.dumps(J))
+    (d / f"{n}.csv").write_bytes(good.replace(b"0.8", b"0.9", 1))
+    assert good != (d / f"{n}.csv").read_bytes() and not mvs.check(str(tmp_path), L, S, allow_no_preds=True)[1]
+    (d / f"{n}.csv").write_bytes(good)
     # a label file that itself holds a test image is refused too
     t = min(i for i, r in S.items() if r["split"] == "test")
     L2 = {**L, ("random", 10): [[t if i == tr[0] else i for i in part] for part in L[("random", 10)]]}
@@ -223,6 +230,7 @@ def test_model_vs_selection_end_to_end_and_resume(tiny, tmp_path):
            "--epochs", "1", "--lr_decay", "", "--max_samples_per_epoch", "64", "--num_workers", "0"]
     run(*cmd)
     files = sorted(os.listdir(tmp_path / "per_image"))
+    # 1 seed x 1 budget x 2 label sources x 4 cells = 8 models, each with one csv and one json
     assert len(files) == 16 and not any(f.endswith(".tmp") for f in files)
     J = json.load(open(tmp_path / "per_image" / f"{mv.key('imagenet_dicebce', 'smile', 10, 24)}.json"))
     assert (len(J["train_ids"]), len(J["val_ids"])) == ml.split_counts(24)
