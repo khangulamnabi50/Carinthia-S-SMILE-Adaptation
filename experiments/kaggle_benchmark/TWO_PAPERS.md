@@ -6,7 +6,7 @@
 | Notebook | `notebooks/kaggle_sizeaware.ipynb` | `notebooks/kaggle_model_vs_selection.ipynb` |
 | Inputs | dataset + finished new-split output | dataset only |
 | Work | 36 runs, 396 models | 288 models |
-| Time on T4 x2 | about 19 h, 2 sessions (15.9 h training at 53 min per run, plus evaluation, selection and scoring as in the new-split sessions) | not measured; rough guess 18-21 h, 2 sessions. The smoke test only checks that it runs |
+| Time on T4 x2 | about 19 h of session time on both GPUs, 2 sessions (15.9 h training at 53 min per run, plus evaluation, selection and scoring as in the new-split sessions) | not measured; rough guess 18-21 h, 2 sessions. The smoke test only checks that it runs |
 
 Both notebooks run on the Kaggle account of Anurag's brother, who runs them himself (Paper 1: protocol, amendment 1).
 Do not run the new models of one paper on two accounts, and never run two sessions of the same notebook at once.

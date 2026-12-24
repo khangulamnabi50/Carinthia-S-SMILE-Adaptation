@@ -143,3 +143,10 @@ Cai et al. ([arXiv 2507.17359](https://arxiv.org/abs/2507.17359)). A smallest-fi
    these 4 images had already been looked at (same conclusion).
    The pinned `sizeaware_stats.py` does not print it. It is computed once, after the pre-registered summary exists, from the same per-image csv
    files: drop the rows of these 4 ids, then apply the unchanged `newsplit_stats.per_run` (`iou_aulc`) and `sizeaware_stats.guard`.
+5. **Wording that must be narrower than sections 1, 3 and 7** (the frozen text above is left as it was).
+   * "No label, no model" in the title of section 3 is true for each image: its size is estimated without its mask. It is not true for the whole rule,
+     because the threshold K = 6 (a grey-level cut, not a cluster count) was chosen with the masks of the pool. The size arms therefore had tuning
+     help that SMILE, Random and entropy did not have. The paper calls it a *retrospective study with a threshold tuned on pool masks* and does not call the method label-free or
+     ready for a new dataset. Test masks were not used.
+   * "Repairs" in the questions and in the outcome table means only what P1 tests: *higher small-defect F1 than SMILE*. A significant P1 does not show that the
+     whole deficit is gone.
