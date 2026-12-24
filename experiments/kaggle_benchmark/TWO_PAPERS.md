@@ -6,15 +6,15 @@
 | Notebook | `notebooks/kaggle_sizeaware.ipynb` | `notebooks/kaggle_model_vs_selection.ipynb` |
 | Inputs | dataset + finished new-split output | dataset only |
 | Work | 36 runs, 396 models | 288 models |
-| Time on T4 x2 | about 19 h (from 53 min per run in the new-split session), 2 sessions | not measured; rough guess 18-21 h, 2 sessions. The smoke test only checks that it runs |
+| Time on T4 x2 | about 19 h, 2 sessions (15.9 h training at 53 min per run, plus evaluation, selection and scoring as in the new-split sessions) | not measured; rough guess 18-21 h, 2 sessions. The smoke test only checks that it runs |
 
 Both notebooks run on the Kaggle account of Anurag's brother, who runs them himself (Paper 1: protocol, amendment 1).
 Do not run the new models of one paper on two accounts, and never run two sessions of the same notebook at once.
 
 ## Order
 
-1. Merge the pull request that adds the protocols. Until then, open no new-split result.
-2. New-split session 2 (`NEWSPLIT.md`) until its last line is `DONE`. Upload the zip in the thread.
+1. Merge the pull request that adds the protocols (done Dec 23).
+2. New-split session 2 (`NEWSPLIT.md`) until its last line is `DONE`. Upload the zip in the thread (done Dec 24).
 3. **Paper 1:** smoke test, then the real run in two parts (below).
 4. **Paper 2, part 1** (seeds 10-19, 240 models): any time, it does not wait for steps 2-3 (protocol, amendment 1). It ends with `PART 1 DONE`.
    **Part 2** (seeds 20-21, 48 models) needs the label sets from step 2. They are added to `labelsets.csv` in a small pull request, and
@@ -35,6 +35,9 @@ The unchanged notebook makes the split itself: part 1 stops cleanly after about 
   On the same line, `first: [...]` must start with `sizesmile_...`. Problems of the reused runs are listed first, so a `smile_...` or `random_...`
   entry there means the attached new-split output is damaged: do not start the real run. (Open items of the new arms are normal in the smoke test.)
 * Part 2 must print `resumed ...` lines, not `fresh start`. If it prints `fresh start`, stop it: the output of part 1 is not attached.
+  Attach only the latest output of this notebook, never two. The line `env identical to V1` should appear in both parts; if not, report it.
+* **Do not open the scores of part 1.** After `PAUSED`, only `stats/check.json`, `session_info_*.json`, the losses and the log are checked. No average or
+  comparison of the arms from the csv files before part 2 prints `DONE`.
 * Paper 2 part 2 (about 2 h) uses the same weekly quota. Run it after Paper 1 part 1 if at least 3 h are left, otherwise after the weekly reset.
 
 ## Steps (both notebooks)
@@ -44,9 +47,9 @@ The unchanged notebook makes the split itself: part 1 stops cleanly after about 
 3. **+ Add Input** → the dataset with `carinthia_s_full.pkl`. Paper 1 also: **Notebooks → Your Work** → the finished new-split notebook.
 4. Set `SMOKE = True` (already set in the Paper 2 notebook) → **Run**. The last line must start with `SMOKE OK`. Then **stop the session**, or the quota keeps running.
 5. Set `SMOKE = False` → **Save Version → Save & Run All (Commit)**.
-6. Last line `PAUSED`: send the results zip, then **+ Add Input → Notebooks → Your Work → this notebook** and **Save & Run All** again.
+6. Last line starts with `PAUSED`: send the results zip, then **+ Add Input → Notebooks → Your Work → this notebook** and **Save & Run All** again.
 7. Paper 2 only, last line `PART 1 DONE`: send the results zip, keep the output, do not run again until the part 2 notebook comes.
-8. Last line `DONE`: send the results zip. The summary inside `stats/` is the pre-registered result.
+8. Last line starts with `DONE`: send the results zip. The summary inside `stats/` is the pre-registered result.
 
 Any assertion that says "stop" means the data or code differ from the frozen files: send the log, change nothing.
 The training log shows test scores of single models. Do not stop, extend or change a run because of them.
