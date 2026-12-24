@@ -8,17 +8,32 @@
 | Work | 36 runs, 396 models | 288 models |
 | Time on T4 x2 | about 19 h (from 53 min per run in the new-split session), 2 sessions | not measured; rough guess 18-21 h, 2 sessions. The smoke test only checks that it runs |
 
-The two notebooks do not depend on each other and are run by two different people, each on their own Kaggle account.
-Do not run one paper on two accounts.
+Both notebooks run on the Kaggle account of Anurag's brother, who runs them himself (Paper 1: protocol, amendment 1).
+Do not run the new models of one paper on two accounts, and never run two sessions of the same notebook at once.
 
 ## Order
 
 1. Merge the pull request that adds the protocols. Until then, open no new-split result.
 2. New-split session 2 (`NEWSPLIT.md`) until its last line is `DONE`. Upload the zip in the thread.
-3. **Paper 1:** smoke test, then the real run.
+3. **Paper 1:** smoke test, then the real run in two parts (below).
 4. **Paper 2, part 1** (seeds 10-19, 240 models): any time, it does not wait for steps 2-3 (protocol, amendment 1). It ends with `PART 1 DONE`.
    **Part 2** (seeds 20-21, 48 models) needs the label sets from step 2. They are added to `labelsets.csv` in a small pull request, and
    `LABELS_COMMIT` in the notebook is set to that commit. `CODE_COMMIT` stays the same. Part 2 runs with the output of part 1 attached.
+
+## Paper 1 in two parts
+
+The unchanged notebook makes the split itself: part 1 stops cleanly after about 10.5 h (`PAUSED`), part 2 resumes and ends with `DONE`.
+
+| | Inputs | Expected GPU time |
+| :--- | :--- | :--- |
+| Smoke test | dataset + finished new-split output | not measured on a GPU |
+| Part 1 | the same | about 10.5 h; start it with at least 12 h of quota left |
+| Part 2 | the same + the output of part 1 | about 9 h (estimate); start it with at least 12 h of quota left |
+
+* The smoke test also passes without the new-split output, so look for two lines in its log: `SMILE / Random runs: /kaggle/input/...`
+  (not `not attached`) and `276 of 660 models ready (12 new)`. The second one proves that all 264 reused models and their checkpoints were found.
+* Part 2 must print `resumed ...` lines, not `fresh start`. If it prints `fresh start`, stop it: the output of part 1 is not attached.
+* Paper 2 part 2 (about 2 h) uses the same weekly quota. Run it after Paper 1 part 1 if at least 3 h are left, otherwise after the weekly reset.
 
 ## Steps (both notebooks)
 

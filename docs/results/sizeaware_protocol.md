@@ -115,3 +115,23 @@ Cai et al. ([arXiv 2507.17359](https://arxiv.org/abs/2507.17359)). A smallest-fi
 | Date | Change | Results seen? |
 | :--- | :--- | :--- |
 | 2026-12-23 | Protocol frozen | none of the new arms trained; no comparison on this split seen |
+| 2026-12-24 | **Amendment 1, who runs it and what is now known** (account and split into two parts asked for by Anurag; details below the table). Code commit, arms, seeds, budgets, training, scoring, tests and the rule "nothing is compared before all models are complete and valid" are unchanged; the notebook file is unchanged. | none of the new arms trained; the new-split SMILE and Random results **have been seen** |
+
+**Amendment 1, details**
+
+1. **Account and parts.** All 396 models run on the Kaggle account of Anurag's brother, who runs them himself in his own login. The run
+   is split by time, not by result: the notebook starts no training that would end after 10.2 h, saves, and part 2 continues from that output. From the new-split times
+   (53 min training per run) we expect about 10.5 h for part 1 and 9 h for part 2; the extra cost of entropy scoring was not measured.
+   Of the reused SMILE and Random runs, seeds 10-19 were trained on Anurag's account and seeds 20-21 on his brother's, with
+   the same code commit, library versions and ResNet18 feature file.
+2. **The parent results are known.** The new-split run was completed and analysed on Dec 24, after this protocol was frozen and before any
+   model of the new arms was trained. SMILE's small-defect deficit was not confirmed: SMILE − Random −0.017 ± 0.050, lower in 9/12 seeds,
+   one-sided p = 0.102 (means 0.789 and 0.806). So the last paragraph of section 7 applies: **P1 has little to repair**, and "not shown" is a
+   likely outcome. The hypotheses, their order and the thresholds are kept. In the paper this is the second experiment, after the
+   new-split comparison.
+3. **Labels and training images.** Missing from this protocol: the frozen pipeline sets aside part of the labelled images as a
+   validation split that never updates the weights. "50 labels" means 39 training + 11 validation images, and "100 labels" 77 + 23. All arms
+   have the same counts, so the comparison stays fair, but the paper must report both numbers.
+4. **Known wrong masks.** In 4 large test images (ids 371, 454, 3006, 3264) and 8 pool images (584, 1015, 1348, 1351, 2109, 2421, 2630, 2852)
+   the mask covers the square scan area instead of the particle. The screen covered class 3 and this pattern only. All of them stay in,
+   as in the parent runs. The 4 test images do not enter small-defect F1; the IoU guard is also reported without them, with no decision.
