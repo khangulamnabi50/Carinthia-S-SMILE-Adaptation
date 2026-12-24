@@ -31,7 +31,9 @@ The unchanged notebook makes the split itself: part 1 stops cleanly after about 
 | Part 2 | the same + the output of part 1 | about 9 h (estimate); start it with at least 12 h of quota left |
 
 * The smoke test also passes without the new-split output, so look for two lines in its log: `SMILE / Random runs: /kaggle/input/...`
-  (not `not attached`) and `276 of 660 models ready (12 new)`. The second one proves that all 264 reused models and their checkpoints were found.
+  (not `not attached`) and `276 of 660 models ready (12 new)`. The second one shows that all 264 reused models and their checkpoints were found.
+  On the same line, `first: [...]` must start with `sizesmile_...`. Problems of the reused runs are listed first, so a `smile_...` or `random_...`
+  entry there means the attached new-split output is damaged: do not start the real run. (Open items of the new arms are normal in the smoke test.)
 * Part 2 must print `resumed ...` lines, not `fresh start`. If it prints `fresh start`, stop it: the output of part 1 is not attached.
 * Paper 2 part 2 (about 2 h) uses the same weekly quota. Run it after Paper 1 part 1 if at least 3 h are left, otherwise after the weekly reset.
 

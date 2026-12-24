@@ -120,7 +120,7 @@ Cai et al. ([arXiv 2507.17359](https://arxiv.org/abs/2507.17359)). A smallest-fi
 **Amendment 1, details**
 
 1. **Account and parts.** All 396 models run on the Kaggle account of Anurag's brother, who runs them himself in his own login. The run
-   is split by time, not by result: the notebook starts no training that would end after 10.2 h, saves, and part 2 continues from that output. From the new-split times
+   is split by time, not by result: the notebook starts no training that it *estimates* to end after 10.2 h, saves, and part 2 continues from that output. From the new-split times
    (53 min training per run) we expect about 10.5 h for part 1 and 9 h for part 2; the extra cost of entropy scoring was not measured.
    Of the reused SMILE and Random runs, seeds 10-19 were trained on Anurag's account and seeds 20-21 on his brother's, with
    the same code commit, library versions and ResNet18 feature file.
@@ -135,3 +135,5 @@ Cai et al. ([arXiv 2507.17359](https://arxiv.org/abs/2507.17359)). A smallest-fi
 4. **Known wrong masks.** In 4 large test images (ids 371, 454, 3006, 3264) and 8 pool images (584, 1015, 1348, 1351, 2109, 2421, 2630, 2852)
    the mask covers the square scan area instead of the particle. The screen covered class 3 and this pattern only. All of them stay in,
    as in the parent runs. The 4 test images do not enter small-defect F1; the IoU guard is also reported without them, with no decision.
+   The pinned `sizeaware_stats.py` does not print that number. It is computed once, after the pre-registered summary exists, from the same per-image csv
+   files: drop the rows of these 4 ids, then apply the unchanged `newsplit_stats.per_run` (`iou_aulc`) and `sizeaware_stats.guard`.
