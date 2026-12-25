@@ -4,17 +4,17 @@
 #  Protocol (frozen before any run): docs/results/model_vs_selection_protocol.md   Run steps: experiments/kaggle_benchmark/TWO_PAPERS.md
 #  Settings: Accelerator = GPU T4 x2, Internet = On.
 #  Inputs: 1) Carinthia-S dataset (carinthia_s_full.pkl). No older notebook output is needed.
-#          2) from session 2 on: the output of the previous version of THIS notebook (resume)
+#          2) the output of part 1 (folder mvs_out with 240 finished models); not needed for the smoke test
 #  Output: /kaggle/working/mvs_out (keep for resume) + /kaggle/working/mvs_results.zip (send this)
 # ============================================================================
 import csv, glob, hashlib, json, os, shutil, subprocess, sys, threading, time
 T0 = time.time()
 
 CODE_COMMIT  = "cf5de4100c228fc7885fd9a2a8244068415f55e2"   # pinned: every session must use exactly this code
-LABELS_COMMIT = CODE_COMMIT      # commit that holds labelsets.csv: seeds 10-19 now; replaced once, when seeds 20-21 are added
+LABELS_COMMIT = "8983b318a513d65c092690c6cd3655c42569765e"  # labelsets.csv with seeds 10-21 (amendment 2)
 N_GPUS       = 2                 # each GPU works through its own seeds
 TRAIN_STOP_H = 11.3              # no training starts that would end after this (session hours); Kaggle kills at 12 h
-SMOKE        = True              # True = short test (seeds 10-11, budget 24, 2 epochs); its numbers mean nothing. False = real run
+SMOKE        = False             # True = short test (seeds 10-11, budget 24, 2 epochs); its numbers mean nothing. False = real run
 
 SEEDS      = list(range(10, 22))
 SPLIT_MD5  = "e495ef87716dc10bd45514a62381a887"     # frozen split file
@@ -162,6 +162,10 @@ if rejected:
 open(f"{OUT}/code_commit.txt", "w").write(CODE_COMMIT)          # written before training, checked on resume
 n_models = lambda: len(glob.glob(f"{OUT}/per_image/*.json"))
 print("finished models carried over:", n_models())
+part1 = [mv.key(c, s, k, b) for k in range(10, 20) for b in mv.BUDGETS for s in mv.SOURCES for c in mv.CELLS]        # 240 names
+lost = [m for m in part1 if not os.path.exists(f"{OUT}/per_image/{m}.json")]
+assert SMOKE or not lost, (f"{len(lost)} of the {len(part1)} part 1 models are missing (first: {lost[:3]}): '+ Add Input' -> Notebooks -> Your Work -> "
+                           "the notebook with the output of part 1, then run again. Nothing was trained")
 
 # 6) ImageNet weights: downloaded once here (sha256 checked by torchvision), so both workers find them on disk
 from torchvision.models import ResNet18_Weights
