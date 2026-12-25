@@ -9,7 +9,8 @@
 | Time on T4 x2 | about 19 h of session time on both GPUs, 2 sessions (15.9 h training at 53 min per run, plus evaluation, selection and scoring as in the new-split sessions) | not measured; rough guess 18-21 h, 2 sessions. The smoke test only checks that it runs |
 
 Both notebooks run on the Kaggle account of Anurag's brother, who runs them himself (Paper 1: protocol, amendment 1).
-Do not run the new models of one paper on two accounts, and never run two sessions of the same notebook at once.
+Exception: part 2 of Paper 1 is planned on a second brother's account, run by him (protocol, amendment 2; steps below).
+Never run two sessions of the same notebook at once, and never the same part on two accounts.
 
 ## Order
 
@@ -39,6 +40,16 @@ The unchanged notebook makes the split itself: part 1 stops cleanly after about 
 * **Do not open the scores of part 1.** After `PAUSED`, only `stats/check.json`, `session_info_*.json`, the losses and the log are checked. No average or
   comparison of the arms from the csv files before part 2 prints `DONE`.
 * Paper 2 part 2 (about 2 h) uses the same weekly quota. Run it after Paper 1 part 1 if at least 3 h are left, otherwise after the weekly reset.
+
+### Part 2 on the second brother's account
+
+1. The owners share three things with his Kaggle username (view access, not public): the dataset with `carinthia_s_full.pkl`, the finished new-split notebook and
+   the size-aware notebook whose last version ended with `PAUSED`. Nobody runs the size-aware notebook on the first account any more.
+2. He imports the same `.ipynb` file in his own login and adds these three as inputs.
+3. `SMOKE = True` -> **Run** (about 5 min on the first account). Needed in the log: `x 2`, `env identical to V1`, `SMILE / Random runs: /kaggle/input/...`,
+   `features md5 1d1295297603f265c1dde9dbeeddedde`, `276 of 660 models ready (12 new)`, `SMOKE OK`. Send the log, stop the session.
+4. `SMOKE = False` -> **Save & Run All** with at least 12 h of quota left. The log must show `resumed 22 runs`, `sizesmile: seeds to train none` and
+   `sizequota: seeds to train [18, 19, 20, 21]`. If it shows `fresh start`, cancel it: part 1 is not attached.
 
 ## Steps (both notebooks)
 
