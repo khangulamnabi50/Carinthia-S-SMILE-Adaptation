@@ -86,3 +86,17 @@ If the baseline model shows no deficit at all, M2 has nothing to shrink; say so 
 | :--- | :--- | :--- |
 | 2026-12-23 | Protocol frozen | none: no model of this study trained; no comparison on this split seen |
 | 2026-12-23 | **Amendment 1, order of runs only** (approved by Anurag). The 240 models of seeds 10-19 may be trained before the label sets of seeds 20-21 are appended (replaces that condition in section 2). Part 2 (seeds 20-21, 48 models) runs with the same code commit once the new-split run has ended. Reason: GPU time is available now. The label sets of seeds 20-21 come from the frozen new-split code, which never sees a model of this study. Seeds, models, recipe, scoring, tests and the rule "nothing is compared until all 288 models are complete and valid" are unchanged. The notebook stops if a label set of seeds 10-19 ever differs from the frozen file. | none: no model of this study trained; no comparison on this split seen |
+| 2026-12-25 | **Amendment 2, part 2 and what is now known** (part 2 asked for by Anurag; details below the table). The label sets of seeds 20-21 are appended with `make_labelsets.py`; the 20 sets of seeds 10-19 are unchanged. The notebook reads them from a new `LABELS_COMMIT`, stops if the 240 models of part 1 are not attached, and is otherwise unchanged. Code commit, seeds, models, recipe, scoring and tests are unchanged. | 240 models of part 1 trained and checked for validity only, no comparison made; the new-split SMILE and Random results of the older AtomAI U-Net **have been seen** |
+
+**Amendment 2, details**
+
+1. **New-split results.** They were analysed on Dec 24, after this protocol was frozen and after part 1 was trained. With the AtomAI U-Net, SMILE's small-defect
+   deficit was not confirmed (SMILE − Random −0.017 ± 0.050, 9/12 seeds lower, one-sided p = 0.102). If the baseline of this study shows no deficit
+   either, M2 has nothing to shrink (section 6). Hypotheses, order and thresholds are kept.
+2. **Accounts.** All 288 models run on the Kaggle account of Anurag's brother, who runs them himself. Of the new-split runs that supplied the label sets, seeds
+   10-19 ran on Anurag's account and seeds 20-21 on his brother's.
+3. **Labels and training images.** Part of the labelled images is a validation split that never updates the weights: 24 labels = 18 training + 6 validation images,
+   50 = 39 + 11, 100 = 77 + 23. All cells have the same counts. The paper must report both numbers.
+4. **Shared weights.** The features SMILE used and the ImageNet start of the encoder are the same ResNet18 weights. This could favour or hurt SMILE label
+   sets with the ImageNet start, so M2 cannot separate the two.
+5. **Known wrong masks.** The 12 images listed in the new-split analysis (test: 371, 454, 3006, 3264, all large) stay in, as in the parent runs.
