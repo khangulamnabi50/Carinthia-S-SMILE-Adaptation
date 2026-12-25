@@ -162,8 +162,10 @@ if rejected:
 open(f"{OUT}/code_commit.txt", "w").write(CODE_COMMIT)          # written before training, checked on resume
 n_models = lambda: len(glob.glob(f"{OUT}/per_image/*.json"))
 print("finished models carried over:", n_models())
-assert SMOKE or n_models() >= 240, ("part 1 is not attached completely (240 finished models expected): '+ Add Input' -> Notebooks -> Your Work -> "
-                                    "the notebook with the output of part 1, then run again. Nothing was trained")
+part1 = [mv.key(c, s, k, b) for k in range(10, 20) for b in mv.BUDGETS for s in mv.SOURCES for c in mv.CELLS]        # 240 names
+lost = [m for m in part1 if not os.path.exists(f"{OUT}/per_image/{m}.json")]
+assert SMOKE or not lost, (f"{len(lost)} of the {len(part1)} part 1 models are missing (first: {lost[:3]}): '+ Add Input' -> Notebooks -> Your Work -> "
+                           "the notebook with the output of part 1, then run again. Nothing was trained")
 
 # 6) ImageNet weights: downloaded once here (sha256 checked by torchvision), so both workers find them on disk
 from torchvision.models import ResNet18_Weights
