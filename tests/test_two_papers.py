@@ -270,6 +270,9 @@ def test_fullsup_newsplit_percent_by_hand(tmp_path):
         round(r["gt_px_crop"] * .5) == round(r["gt_px_crop"] * .9) for r in S.values()
         if r["split"] == "test" and ns.group(r["gt_px_crop"]) == "small")
     assert "atomai_long4x" in md
+    M.update({("atomai", k): rows(S, "atomai", 3591, 0, 0) for k in fs.SEEDS})                             # reference of zero
+    res, md = fs.summary(M, S, dict(newsplit=str(tmp_path), sizeaware="", mvs=""))
+    assert res["percent"]["ign\\|50 (main)"]["atomai"]["random"][100]["small_f1"] is None and "| n/a |" in md
 
 
 def test_fullsup_newsplit_check_refuses_changed_files(tmp_path):

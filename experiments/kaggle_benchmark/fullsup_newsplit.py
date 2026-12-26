@@ -179,7 +179,7 @@ def summary(M, S, refs):
     small = {i for i, r in S.items() if r["split"] == "test" and ns.group(r["gt_px_crop"]) == "small"}
     variants = {"ign\\|50 (main)": {}, "ign\\|0 (no 50 px filter)": dict(a=0),
                 "without the 4 known wrong masks": dict(drop=WRONG_MASKS),
-                "small F1 without grey-pixel masks (the other columns use all images)": dict(keep={i for i in small if not S[i]["grey"]})}
+                "small F1 without grey-pixel masks (the other columns use their usual images)": dict(keep={i for i in small if not S[i]["grey"]})}
     arms = [a for a in ARMS if a != "anchor"]
     U = {v: {a: [quantities(M[(a, k)], S, **kw) for k in SEEDS] for a in arms} for v, kw in variants.items()}
     main = U["ign\\|50 (main)"]
@@ -201,9 +201,9 @@ def summary(M, S, refs):
                   "| labels chosen by | labels | " + " | ".join(f"{x} | %" for x in QUANTITIES) + " |", "|" + "---|" * (2 + 2 * len(QUANTITIES))]
             for label, b, G in groups:
                 R = [quantities(P, S, **kw) for P in G]
-                pc = {x: 100 * float(np.mean([q[x] for q in R])) / ub[x] if ub[x] else float("nan") for x in QUANTITIES}
+                pc = {x: 100 * float(np.mean([q[x] for q in R])) / ub[x] if ub[x] else None for x in QUANTITIES}
                 res["percent"].setdefault(v, {}).setdefault(arm, {}).setdefault(label, {})[b] = pc
-                L.append(f"| {label} | {b} | " + " | ".join(f"{ms([q[x] for q in R])} | {pc[x]:.1f}" for x in QUANTITIES) + " |")
+                L.append(f"| {label} | {b} | " + " | ".join(f"{ms([q[x] for q in R])} | {'n/a' if pc[x] is None else format(pc[x], '.1f')}" for x in QUANTITIES) + " |")
 
     al = [(s, refs["newsplit"]) for s in ns.STRATS] + [(s, refs["sizeaware"]) for s in ("sizesmile", "sizequota", "entropy")]
     groups = [(s, b, [reference(f, f"{s}_rs{k}_r{r:02d}", b, S) for k in ns.SEEDS]) for s, f in al if f for r, b in enumerate(ns.BUDGETS)]
