@@ -53,3 +53,14 @@ The unchanged notebook makes the split itself: part 1 stops cleanly after about 
 
 Any assertion that says "stop" means the data or code differ from the frozen files: send the log, change nothing.
 The training log shows test scores of single models. Do not stop, extend or change a run because of them.
+
+## One-shot 6 × 4 selection (Paper 1, exploratory)
+
+Protocol `docs/results/oneshot6x4_protocol.md`, notebook `notebooks/kaggle_oneshot6x4.ipynb`. 25 models, one session.
+
+* Input: only the dataset, no older notebook output.
+* Time: about 1.5 h on T4 x2 (estimate: 246 s per model at 24 labels, 13 models on one GPU, plus setup; not measured). Start with at least 2.5 h of
+  quota left. There is no resume: a broken session is run again.
+* Steps 1-5 above. `SMOKE = True` is already set; send its log before the real run. The real run ends with `DONE`: send `oneshot6x4_results.zip`.
+* The log shows no test score. The comparison is computed afterwards:
+  `python oneshot6x4.py stats --out_root <this zip, unpacked> --newsplit <newsplit_results_session2_final.zip, unpacked>`.
