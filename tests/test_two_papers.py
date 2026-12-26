@@ -237,3 +237,77 @@ def test_model_vs_selection_end_to_end_and_resume(tiny, tmp_path):
     z = np.load(tmp_path / "preds" / f"{mv.key('imagenet_dicebce', 'smile', 10, 24)}.npz")
     assert mv.pack_md5(z["packed"]) == J["pred_md5"]
     assert "===" not in run(*cmd)                                              # everything done -> nothing trained again
+
+
+# ------------------------------------------------------------------ full supervision on the new split
+def test_fullsup_newsplit_labels_and_anchor():
+    import fullsup_newsplit as fs
+    S = ns.load_split(ns.SPLIT)
+    pool = {i for i, r in S.items() if r["split"] == "pool"}
+    tr, va = fs.label_ids("atomai", 10, S)
+    assert (len(tr), len(va)) == (2873, 718) and set(tr) | set(va) == pool and not set(tr) & set(va)
+    assert fs.label_ids("atomai", 11, S)[0] != tr and fs.label_ids("imagenet_bce", 10, S) == (tr, va)
+    a = fs.label_ids("anchor", 10, S)
+    assert a == tuple(map(list, mv.label_ids(mv.load_labelsets(mv.LABELS), "random", 10, 100)))
+    assert len(fs.jobs(list(fs.ARMS), fs.SEEDS)) == 6 * 3 + 1
+
+
+def test_fullsup_newsplit_percent_by_hand(tmp_path):
+    import fullsup_newsplit as fs
+    S = ns.load_split(ns.SPLIT)
+    M = {(a, k): rows(S, a, 3591, .9) for a, k in fs.jobs(list(fs.ARMS), fs.SEEDS)}
+    d = tmp_path / "eval" / "per_image"; d.mkdir(parents=True)
+    for s in ns.STRATS:
+        for k in ns.SEEDS:
+            for r, b in enumerate(ns.BUDGETS):
+                P = rows(S, f"{s}_rs{k}", b, .5)
+                with open(d / f"{s}_rs{k}_r{r:02d}.csv", "w", newline="") as fh:
+                    w = csv.DictWriter(fh, fieldnames=list(P[0])); w.writeheader(); w.writerows(P)
+    res, md = fs.summary(M, S, dict(newsplit=str(tmp_path), sizeaware="", mvs=""))
+    p = res["percent"]["ign\\|50 (main)"]["atomai"]["random"][100]
+    assert abs(p["small_f1"] - 100 * (1 / 1.5) / (1.8 / 1.9)) < .5 and abs(p["large_f1"] - 100) < 1e-9     # F1 = 2t / (1 + t)
+    assert res["anchor"]["identical_images"] == 1000 - 80 + sum(          # small images differ unless rounding gives the same count
+        round(r["gt_px_crop"] * .5) == round(r["gt_px_crop"] * .9) for r in S.values()
+        if r["split"] == "test" and ns.group(r["gt_px_crop"]) == "small")
+    assert "atomai_long4x" in md
+    M.update({("atomai", k): rows(S, "atomai", 3591, 0, 0) for k in fs.SEEDS})                             # reference of zero
+    res, md = fs.summary(M, S, dict(newsplit=str(tmp_path), sizeaware="", mvs=""))
+    assert res["percent"]["ign\\|50 (main)"]["atomai"]["random"][100]["small_f1"] is None and "| n/a |" in md
+
+
+def test_fullsup_newsplit_check_refuses_changed_files(tmp_path):
+    import fullsup_newsplit as fs
+    S = ns.load_split(ns.SPLIT)
+    tr, va = fs.label_ids("atomai", 10, S)
+    test = sorted(i for i, r in S.items() if r["split"] == "test")
+    from postproc_eval import remove_small
+    gt, pred = np.zeros((1000, 256, 254), bool), np.zeros((1000, 256, 256), bool)
+    for n, i in enumerate(test):
+        gt[n].reshape(-1)[:S[i]["gt_px_crop"]] = True
+    pred[:, :3, :100] = True
+    P = mv.score_rows("full_atomai_rs10", 3591, test, pred, gt, remove_small)
+    for d in ("per_image", "preds"):
+        (tmp_path / d).mkdir()
+    p = tmp_path / "per_image" / "full_atomai_rs10"
+    with open(f"{p}.csv", "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(P[0])); w.writeheader(); w.writerows(P)
+    packed = np.packbits(pred.reshape(1000, -1), axis=1)
+    np.savez(tmp_path / "preds" / "full_atomai_rs10.npz", packed=packed, shape=pred.shape, ids=test, gt=np.packbits(gt))
+    J = dict(lr_decay=[8, 16], arch="atomai", dice_weight=0.0, patches_per_epoch=8192, epochs=24, train_ids=tr, val_ids=va, loss_curve=[[.1, .1]],
+             csv_md5=mv.file_md5(f"{p}.csv"), pred_md5=mv.pack_md5(packed))
+
+    def why(**kw):
+        (tmp_path / "per_image" / "full_atomai_rs10.json").write_text(json.dumps(dict(J, **kw)))
+        return fs.problem(str(tmp_path), "atomai", 10, S, 24, 1.0)[0]
+    assert why() is None
+    assert "epochs" in why(epochs=2) and "patches" in why(patches_per_epoch=512) and "label ids" in why(train_ids=va, val_ids=tr)
+    assert "prediction" in why(pred_md5="x") and "loss" in why(loss_curve=[[float("nan"), .1]]) and "score file" in why(csv_md5="x")
+    assert "learning-rate" in why(lr_decay=[1])
+    P[3]["tp_a50"] += 1                                              # a wrong score with a correct file checksum
+    with open(f"{p}.csv", "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(P[0])); w.writeheader(); w.writerows(P)
+    assert "stored predictions" in why(csv_md5=mv.file_md5(f"{p}.csv"))
+    # a failed check removes an earlier summary
+    (tmp_path / "stats").mkdir(); (tmp_path / "stats" / "stats.json").write_text("{}")
+    run(f"{KB}/fullsup_newsplit.py", "stats", "--out_root", str(tmp_path))
+    assert os.listdir(tmp_path / "stats") == ["check.json"]
