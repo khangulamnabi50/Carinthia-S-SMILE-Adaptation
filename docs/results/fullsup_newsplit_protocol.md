@@ -25,7 +25,7 @@ run have been seen. This run is descriptive: no hypothesis, no significance test
 19 models in total. Both U-Nets are run because a percentage is only fair against the same model. All four Paper 2 models are run, so none is picked after
 seeing its score.
 
-* **Labels.** The whole pool is split 80/20 once per seed (all arms of a seed share that split, so the SD over seeds includes it), with the rule of the label-budget runs: 2,873 training and 718 validation images. Validation
+* **Labels.** The whole pool is split 80/20 once per seed (the six full-supervision arms of a seed share that split, so the SD over seeds includes it; the anchor uses the 100 labels and the split of `random_rs10`), with the rule of the label-budget runs: 2,873 training and 718 validation images. Validation
   images never change the weights, as in all earlier runs.
 * **Training.** Unchanged `al_pipeline.train_unet`: 128 px patches, 24 epochs, Adam 1e-3 with ×0.1 at epochs 8 and 16, final weights. The
   training seed is that of the 100-label model with the same run seed, so both start from the same weights.
