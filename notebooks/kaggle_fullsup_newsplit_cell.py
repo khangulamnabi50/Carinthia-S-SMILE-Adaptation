@@ -8,7 +8,7 @@
 import csv, glob, hashlib, json, os, shutil, subprocess, sys, threading, time
 T0 = time.time()
 
-CODE_COMMIT = "145cdabb6732a318e60e76c7d6114d9eb74d3a04"    # pinned
+CODE_COMMIT = "7ec3c165250eb675c7320d5dfd92b353818fb279"    # pinned
 SMOKE       = True              # True = short test (all 6 arms + anchor, seed 10, 2 epochs); its numbers mean nothing. False = real run
 
 SPLIT_MD5  = "e495ef87716dc10bd45514a62381a887"     # frozen split file
@@ -32,7 +32,7 @@ def sh_ok(args):
 
 def parallel(jobs):
     """jobs = [(prefix, args, env)] -> run at the same time, stream output with a prefix, return exit codes."""
-    codes = [None] * len(jobs)
+    codes = [1] * len(jobs)              # stays 1 if a worker cannot even start
     def go(i, j):
         codes[i] = sh(j[1], j[0], j[2])
     th = [threading.Thread(target=go, args=(i, j)) for i, j in enumerate(jobs)]
@@ -96,9 +96,8 @@ ResNet18_Weights.IMAGENET1K_V1.get_state_dict(progress=False, check_hash=True)
 # 6) training + scoring; the arms are divided so that both GPUs work about equally long
 shutil.rmtree(OUT, ignore_errors=True)
 GROUPS = ["anchor,atomai_long4x", "atomai,scratch_bce,scratch_dicebce,imagenet_bce,imagenet_dicebce"]
-size = ["--seeds", "10", "--epochs", "2", "--samples_scale", "0.0625"] if SMOKE else []
-jobs = [(f"[g{g}] ", [sys.executable, SCRIPT, "train", "--data", pk[0], "--cache_dir", CACHE, "--out_root", OUT, "--arms", arms, *size,
-                      *(["--lr_decay", "1"] if SMOKE else [])], {"CUDA_VISIBLE_DEVICES": str(g % n_gpus)}) for g, arms in enumerate(GROUPS)]
+size = ["--seeds", "10", "--epochs", "2", "--samples_scale", "0.0625", "--lr_decay", "1"] if SMOKE else []
+jobs = [(f"[g{g}] ", [sys.executable, SCRIPT, "train", "--data", pk[0], "--cache_dir", CACHE, "--out_root", OUT, "--arms", arms, *size], {"CUDA_VISIBLE_DEVICES": str(g % n_gpus)}) for g, arms in enumerate(GROUPS)]
 codes = parallel(jobs) if n_gpus > 1 else [c for j in jobs for c in parallel([j])]
 if any(codes):
     raise RuntimeError(f"a worker failed (exit codes {codes}); send the log in the thread")
@@ -114,7 +113,8 @@ json.dump(dict(commit=commit, split_md5=SPLIT_MD5, env_now=now, env_diff_vs_v1={
                packages={str(d.metadata["Name"]).lower(): d.version for d in distributions()},
                hours=round((time.time() - T0) / 3600, 2), smoke=SMOKE), open(f"{OUT}/session_info.json", "w"), indent=2)
 name = "fullsup_newsplit_smoke_results" if SMOKE else "fullsup_newsplit_results"
-shutil.copytree(OUT, f"/tmp/{name}", ignore=shutil.ignore_patterns("*.pth", "*.tmp"), dirs_exist_ok=True)
+shutil.rmtree(f"/tmp/{name}", ignore_errors=True)
+shutil.copytree(OUT, f"/tmp/{name}", ignore=shutil.ignore_patterns("*.pth", "*.tmp"))
 shutil.make_archive(f"/kaggle/working/{name}", "zip", f"/tmp/{name}")
 shutil.rmtree(REPO, ignore_errors=True)
 chk = json.load(open(f"{OUT}/stats/check.json"))
