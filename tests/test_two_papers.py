@@ -237,3 +237,93 @@ def test_model_vs_selection_end_to_end_and_resume(tiny, tmp_path):
     z = np.load(tmp_path / "preds" / f"{mv.key('imagenet_dicebce', 'smile', 10, 24)}.npz")
     assert mv.pack_md5(z["packed"]) == J["pred_md5"]
     assert "===" not in run(*cmd)                                              # everything done -> nothing trained again
+
+
+# ------------------------------------------------------------------ one-shot 6 x 4 selection, 24 labels
+def _o64_models(S, small):
+    import oneshot6x4 as o6
+    M = {(a, k): rows(S, f"{a}_rs{k}", 24, small[a] + .01 * (k % 3)) for a in small for k in o6.SEEDS}
+    M[("anchor", 10)] = M[("old", 10)] = M[("random", 10)]
+    return M
+
+
+def test_oneshot_label_sets():
+    import oneshot6x4 as o6
+    S, L = ns.load_split(ns.SPLIT), o6.load_labelsets()
+    assert set(L) == {(a, k) for a in o6.ARMS for k in o6.SEEDS}
+    assert all(S[i]["split"] == "pool" for tr, va in L.values() for i in tr + va)
+    clusters = {}
+    for r in csv.DictReader(open(o6.LABELS, newline="")):
+        clusters.setdefault((r["arm"], r["seed"]), []).append(r["cluster"])
+    assert all(sorted(c) == sorted("012345" * 4) for c in clusters.values())            # 6 clusters x 4 images
+    assert len({tuple(sorted(tr + va)) for tr, va in L.values()}) == 24
+    assert len(o6.jobs(o6.SEEDS)) == 25
+    tr, va = o6.label_ids("anchor", 10, L)
+    assert (tr, va) == tuple(map(list, mv.label_ids(mv.load_labelsets(mv.LABELS), "random", 10, 24)))
+
+
+def test_oneshot_pick_maps_shuffled_rows_back(monkeypatch):
+    import oneshot6x4 as o6
+    x = np.arange(200, dtype=np.float32)[:, None] * np.ones((1, 2), np.float32)
+    seen = {}
+
+    class Fake:
+        def __init__(self, n_clusters, k, random_state):
+            assert (n_clusters, k, random_state) == (6, 4, 7)
+
+        def fit(self, e):
+            seen["e"] = e
+            return {c: np.arange(4 * c, 4 * c + 4) for c in range(6)}
+    monkeypatch.setattr(o6, "embed", lambda arm, v, seed: v)
+    got = o6.pick("raw6x4", x, 7, Fake)
+    assert [j for j, _ in got] == seen["e"][:24, 0].astype(int).tolist() != list(range(24))
+    tr, va = o6.split_roles([j for j, _ in got], 7)
+    assert (len(tr), len(va)) == (18, 6) and set(tr) | set(va) == {j for j, _ in got}
+
+
+def test_oneshot_contrasts_and_holm_by_hand():
+    import oneshot6x4 as o6
+    S = ns.load_split(ns.SPLIT)
+    M = _o64_models(S, dict(raw6x4=.5, resnet6x4=.6, smile=.6, random=.7))
+    res, md = o6.summary(M, S, o6.load_labelsets())
+    C = res["variants"]["ign|50 (main)"]["contrasts"]
+    d = C["raw6x4 - random"]["small_f1"]
+    assert d["wins"] == 0 and d["mean"] < 0 and abs(d["wilcoxon_p"] - 2 / 4096) < 1e-12
+    assert abs(d["holm_p"] - 6 * 2 / 4096) < 1e-12                                       # smallest of six p-values
+    assert C["resnet6x4 - smile"]["small_f1"]["mean"] == 0 and C["resnet6x4 - smile"]["small_f1"]["holm_p"] == 1
+    assert res["anchor"]["identical_images"] == 1000 and "raw6x4 - resnet6x4" in md
+
+
+def test_oneshot_end_to_end_and_check(tiny, tmp_path):
+    """Real training code on tiny images; the frozen split keeps its ids but gets the ground truth of the tiny masks."""
+    import oneshot6x4 as o6
+    Y = np.load(tiny / "masks_u8.npy")
+    split, R = tmp_path / "split.csv", list(csv.DictReader(open(ns.SPLIT, newline="")))
+    for r in R:
+        r["gt_px"] = r["gt_px_crop"] = int(Y[int(r["id"])].sum())
+    with open(split, "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(R[0])); w.writeheader(); w.writerows(R)
+    out = tmp_path / "o"
+    size = ["--split_csv", str(split), "--seeds", "10", "--arch", "builtin", "--epochs", "1", "--lr_decay", "", "--max_samples_per_epoch", "64"]
+    log = run(f"{KB}/oneshot6x4.py", "train", "--data", str(tiny), "--out_root", str(out), "--num_workers", "0", *size)
+    assert log.count("===") == 3 and "F1" not in log
+    assert "3 of 3 models valid" in run(f"{KB}/oneshot6x4.py", "check", "--out_root", str(out), *size)
+    chk = lambda: json.load(open(out / "stats" / "check.json"))
+    assert chk()["all_valid"] and not chk()["full_run"]
+    r = subprocess.run([sys.executable, f"{KB}/oneshot6x4.py", "stats", "--out_root", str(out), *size], capture_output=True, text=True)
+    assert r.returncode and "no summary" in r.stderr and sorted(os.listdir(out / "stats")) == ["check.json"]
+    # a changed score, label set or recipe is refused
+    S, L = ns.load_split(str(split)), o6.load_labelsets()
+    want = json.load(open(out / "per_image" / "raw6x4_rs10.json"))["recipe"]
+    why = lambda w=want: o6.problem(str(out), "raw6x4", 10, S, L, w)[0]
+    assert why() is None and "recipe" in why(dict(want, epochs=2))
+    p, j = out / "per_image" / "raw6x4_rs10.csv", out / "per_image" / "raw6x4_rs10.json"
+    P, J = list(csv.DictReader(open(p, newline=""))), json.load(open(j))
+    P[3]["tp_a0"] = int(P[3]["tp_a0"]) + 1
+    with open(p, "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(P[0])); w.writeheader(); w.writerows(P)
+    assert "score file" in why()
+    j.write_text(json.dumps(dict(J, csv_md5=mv.file_md5(str(p)))))
+    assert "stored predictions" in why()
+    j.write_text(json.dumps(dict(J, csv_md5=mv.file_md5(str(p)), train_ids=J["val_ids"], val_ids=J["train_ids"])))
+    assert "label ids" in why()
