@@ -25,7 +25,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
-sys.path[:0] = [HERE]
+sys.path[:0] = [HERE, os.path.join(REPO, "baselines")]
 import model_vs_selection as mv  # noqa: E402
 import newsplit_stats as ns  # noqa: E402
 from v2_eval import csv_valid  # noqa: E402
@@ -101,14 +101,14 @@ def train(args):
         packed = np.packbits(pred.reshape(len(test), -1), axis=1)
         torch.save(model.state_dict(), os.path.join(args.out_root, "ckpt", name + ".pth"))
         mv.write_atomic(os.path.join(args.out_root, "preds", name + ".npz"),
-                        lambda fh: np.savez_compressed(fh, packed=packed, shape=pred.shape, ids=test), "wb")
+                        lambda fh: np.savez_compressed(fh, packed=packed, shape=pred.shape, ids=test, gt=np.packbits(np.stack(gt))), "wb")
         p = os.path.join(args.out_root, "per_image", name)
 
         def dump(fh):
             w = csv.DictWriter(fh, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
         mv.write_atomic(p + ".csv", dump, newline="")
         mv.write_atomic(p + ".json", lambda fh: json.dump(dict(
-            arm=arm, seed=seed, arch=arch, dice_weight=dice_w, patches_per_epoch=per_epoch, train_ids=tr, val_ids=va,
+            arm=arm, seed=seed, arch=arch, dice_weight=dice_w, patches_per_epoch=per_epoch, lr_decay=list(cfg.lr_decay_epochs), train_ids=tr, val_ids=va,
             epochs=info["epochs"], train_seconds=info["train_seconds"], loss_curve=info["loss_curve"],
             pred_md5=mv.pack_md5(packed), csv_md5=mv.file_md5(p + ".csv")), fh))
         print(f"    done in {time.time() - t0:.0f}s | F1 all test images {np.mean([r['f1_a50'] for r in rows]):.4f} "
@@ -118,35 +118,38 @@ def train(args):
 
 
 # ---------------------------------------------------------------------------- validity
-def problem(out_root, arm, seed, S, epochs, scale):
-    """-> (reason or None, rows, json) for one model."""
+def problem(out_root, arm, seed, S, epochs, scale, lr_decay=(8, 16)):
+    """-> (reason or None, rows) for one model."""
+    from postproc_eval import remove_small
     name = key(arm, seed)
     p, z = os.path.join(out_root, "per_image", name), os.path.join(out_root, "preds", name + ".npz")
     if not all(map(os.path.exists, (p + ".csv", p + ".json", z))):
-        return "missing", None, None
+        return "missing", None
     P, J = list(csv.DictReader(open(p + ".csv", newline=""))), json.load(open(p + ".json"))
     test = sorted(i for i, r in S.items() if r["split"] == "test")
     tr, va = label_ids(arm, seed, S)
     arch, dice_w, per_epoch = ARMS[arm]
     if J["csv_md5"] != mv.file_md5(p + ".csv"):
-        return "score file changed after it was written", None, None
+        return "score file changed after it was written", None
     if not csv_valid(P, test, len(tr) + len(va)) or any(int(x["gt_px"]) != S[int(x["id"])]["gt_px_crop"] for x in P):
-        return "wrong ids, label count or ground truth", None, None
+        return "wrong ids, label count or ground truth", None
     if [J["train_ids"], J["val_ids"]] != [tr, va]:
-        return "trained on other label ids", None, None
-    if (J["arch"], J["dice_weight"], J["patches_per_epoch"], J["epochs"]) != (arch, dice_w, int(per_epoch * scale), epochs):
-        return "wrong model, loss, patches per epoch or epochs", None, None
+        return "trained on other label ids", None
+    if (J["arch"], J["dice_weight"], J["patches_per_epoch"], J["epochs"], J["lr_decay"]) != (
+            arch, dice_w, int(per_epoch * scale), epochs, list(lr_decay)):
+        return "wrong model, loss, patches per epoch, epochs or learning-rate steps", None
     with np.load(z) as Z:
-        packed, shape, ids = Z["packed"], tuple(Z["shape"]), Z["ids"].tolist()
+        packed, shape, ids, gt = Z["packed"], tuple(Z["shape"]), Z["ids"].tolist(), Z["gt"]
     if mv.pack_md5(packed) != J["pred_md5"] or ids != test:
-        return "prediction file does not match", None, None
-    px = np.unpackbits(packed, axis=1)[:, :shape[1] * shape[2]].reshape(shape)[:, :, :mv.KEEP_W].sum((1, 2))
-    got = {int(x["id"]): int(x["pred_px_a0"]) for x in P}
-    if [got[i] for i in test] != px.tolist():
-        return "scores do not come from the stored predictions", None, None
+        return "prediction file does not match", None
+    unpack = lambda b, sh: np.unpackbits(b, axis=None)[:int(np.prod(sh))].reshape(sh).astype(bool)      # H x W is a multiple of 8
+    again = mv.score_rows(name, len(tr) + len(va), test, unpack(packed, shape), unpack(gt, (len(test), shape[1], mv.KEEP_W)), remove_small)
+    got = {int(x["id"]): x for x in P}
+    if any(float(got[x["id"]][c]) != float(x[c]) for x in again for c in x if c != "run"):
+        return "scores do not come from the stored predictions", None
     if not np.isfinite(np.array(J["loss_curve"], float)).all():
-        return "NaN or infinite loss", None, None
-    return None, P, J
+        return "NaN or infinite loss", None
+    return None, P
 
 
 # ---------------------------------------------------------------------------- numbers
@@ -176,7 +179,7 @@ def summary(M, S, refs):
     small = {i for i, r in S.items() if r["split"] == "test" and ns.group(r["gt_px_crop"]) == "small"}
     variants = {"ign\\|50 (main)": {}, "ign\\|0 (no 50 px filter)": dict(a=0),
                 "without the 4 known wrong masks": dict(drop=WRONG_MASKS),
-                "small images without grey-pixel masks": dict(keep={i for i in small if not S[i]["grey"]})}
+                "small F1 without grey-pixel masks (the other columns use all images)": dict(keep={i for i in small if not S[i]["grey"]})}
     arms = [a for a in ARMS if a != "anchor"]
     U = {v: {a: [quantities(M[(a, k)], S, **kw) for k in SEEDS] for a in arms} for v, kw in variants.items()}
     main = U["ign\\|50 (main)"]
@@ -198,7 +201,7 @@ def summary(M, S, refs):
                   "| labels chosen by | labels | " + " | ".join(f"{x} | %" for x in QUANTITIES) + " |", "|" + "---|" * (2 + 2 * len(QUANTITIES))]
             for label, b, G in groups:
                 R = [quantities(P, S, **kw) for P in G]
-                pc = {x: 100 * float(np.mean([q[x] for q in R])) / ub[x] for x in QUANTITIES}
+                pc = {x: 100 * float(np.mean([q[x] for q in R])) / ub[x] if ub[x] else float("nan") for x in QUANTITIES}
                 res["percent"].setdefault(v, {}).setdefault(arm, {}).setdefault(label, {})[b] = pc
                 L.append(f"| {label} | {b} | " + " | ".join(f"{ms([q[x] for q in R])} | {pc[x]:.1f}" for x in QUANTITIES) + " |")
 
@@ -226,14 +229,18 @@ def stats(args):
     S, out = ns.load_split(args.split_csv), os.path.join(args.out_root, "stats")
     os.makedirs(out, exist_ok=True)
     want = jobs(args.arms.split(","), [int(s) for s in args.seeds.split(",")])
+    steps = tuple(int(v) for v in args.lr_decay.split(",") if v)
+    for f in ("stats.json", "fullsup_newsplit_summary.md"):      # an earlier summary must not survive a failed check
+        if os.path.exists(os.path.join(out, f)):
+            os.remove(os.path.join(out, f))
     M, bad = {}, []
     for a, k in want:
-        why, P, _ = problem(args.out_root, a, k, S, args.epochs, args.samples_scale)
+        why, P = problem(args.out_root, a, k, S, args.epochs, args.samples_scale, steps)
         if why:
             bad.append(f"{key(a, k)}: {why}")
         else:
             M[(a, k)] = P
-    full = want == jobs(list(ARMS), SEEDS) and (args.epochs, args.samples_scale) == (24, 1.0)
+    full = want == jobs(list(ARMS), SEEDS) and (args.epochs, args.samples_scale, steps) == (24, 1.0, (8, 16))
     json.dump(dict(all_valid=not bad, models_ok=len(M), models_expected=len(want), problems=bad, full_run=full),
               open(os.path.join(out, "check.json"), "w"), indent=1)
     print(f"{len(M)} of {len(want)} models valid", *bad, sep="\n  ")

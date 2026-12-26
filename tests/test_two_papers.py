@@ -277,16 +277,20 @@ def test_fullsup_newsplit_check_refuses_changed_files(tmp_path):
     S = ns.load_split(ns.SPLIT)
     tr, va = fs.label_ids("atomai", 10, S)
     test = sorted(i for i, r in S.items() if r["split"] == "test")
-    pred = np.zeros((1000, 8, 256), bool); pred[:, 0, :5] = True
-    P = [dict(run="x", budget=3591, id=i, gt_px=S[i]["gt_px_crop"], pred_px_a0=5, tp_a0=0, f1_a0=0, pred_px_a50=0, tp_a50=0, f1_a50=0) for i in test]
+    from postproc_eval import remove_small
+    gt, pred = np.zeros((1000, 256, 254), bool), np.zeros((1000, 256, 256), bool)
+    for n, i in enumerate(test):
+        gt[n].reshape(-1)[:S[i]["gt_px_crop"]] = True
+    pred[:, :3, :100] = True
+    P = mv.score_rows("full_atomai_rs10", 3591, test, pred, gt, remove_small)
     for d in ("per_image", "preds"):
         (tmp_path / d).mkdir()
     p = tmp_path / "per_image" / "full_atomai_rs10"
     with open(f"{p}.csv", "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(P[0])); w.writeheader(); w.writerows(P)
     packed = np.packbits(pred.reshape(1000, -1), axis=1)
-    np.savez(tmp_path / "preds" / "full_atomai_rs10.npz", packed=packed, shape=pred.shape, ids=test)
-    J = dict(arch="atomai", dice_weight=0.0, patches_per_epoch=8192, epochs=24, train_ids=tr, val_ids=va, loss_curve=[[.1, .1]],
+    np.savez(tmp_path / "preds" / "full_atomai_rs10.npz", packed=packed, shape=pred.shape, ids=test, gt=np.packbits(gt))
+    J = dict(lr_decay=[8, 16], arch="atomai", dice_weight=0.0, patches_per_epoch=8192, epochs=24, train_ids=tr, val_ids=va, loss_curve=[[.1, .1]],
              csv_md5=mv.file_md5(f"{p}.csv"), pred_md5=mv.pack_md5(packed))
 
     def why(**kw):
@@ -295,3 +299,12 @@ def test_fullsup_newsplit_check_refuses_changed_files(tmp_path):
     assert why() is None
     assert "epochs" in why(epochs=2) and "patches" in why(patches_per_epoch=512) and "label ids" in why(train_ids=va, val_ids=tr)
     assert "prediction" in why(pred_md5="x") and "loss" in why(loss_curve=[[float("nan"), .1]]) and "score file" in why(csv_md5="x")
+    assert "learning-rate" in why(lr_decay=[1])
+    P[3]["tp_a50"] += 1                                              # a wrong score with a correct file checksum
+    with open(f"{p}.csv", "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(P[0])); w.writeheader(); w.writerows(P)
+    assert "stored predictions" in why(csv_md5=mv.file_md5(f"{p}.csv"))
+    # a failed check removes an earlier summary
+    (tmp_path / "stats").mkdir(); (tmp_path / "stats" / "stats.json").write_text("{}")
+    run(f"{KB}/fullsup_newsplit.py", "stats", "--out_root", str(tmp_path))
+    assert os.listdir(tmp_path / "stats") == ["check.json"]

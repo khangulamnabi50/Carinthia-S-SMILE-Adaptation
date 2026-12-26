@@ -25,7 +25,7 @@ run have been seen. This run is descriptive: no hypothesis, no significance test
 19 models in total. Both U-Nets are run because a percentage is only fair against the same model. All four Paper 2 models are run, so none is picked after
 seeing its score.
 
-* **Labels.** The whole pool is split 80/20 once, with the rule of the label-budget runs: 2,873 training and 718 validation images. Validation
+* **Labels.** The whole pool is split 80/20 once per seed (all arms of a seed share that split, so the SD over seeds includes it), with the rule of the label-budget runs: 2,873 training and 718 validation images. Validation
   images never change the weights, as in all earlier runs.
 * **Training.** Unchanged `al_pipeline.train_unet`: 128 px patches, 24 epochs, Adam 1e-3 with ×0.1 at epochs 8 and 16, final weights. The
   training seed is that of the 100-label model with the same run seed, so both start from the same weights.
@@ -41,7 +41,7 @@ columns 254-255 removed, predicted components under 50 px removed (`ign|50`).
 
 For each arm, mean ± SD over 3 seeds and every single value for small-defect F1: **small F1, large F1, empty F1, all-image F1, pooled IoU**, and the number
 of empty images with a false prediction. The same with no 50 px filter (`ign|0`), without the 4 test images with known wrong masks (371, 454,
-3006, 3264), and with only the small images whose masks have no grey-pixel problem.
+3006, 3264), and small F1 alone without the small images whose masks have a grey-pixel problem.
 
 For each label budget: mean over its 12 seeds divided by the full-supervision mean of the **same model**, in % (`ign|50` and `ign|0`). The label-budget
 scores come from the results zips `newsplit_results_session2_final.zip`, `sizeaware_results_final.zip` and `mvs_results_final.zip`.
@@ -71,3 +71,4 @@ scores come from the results zips `newsplit_results_session2_final.zip`, `sizeaw
 | Date | Change | Results seen? |
 | :--- | :--- | :--- |
 | 2026-12-26 | Protocol frozen | no model of this run trained; all label-budget results on this split seen |
+| 2026-12-26 | Before any run, after the code review: the validity check now recomputes every score from the stored predictions and checks the learning-rate steps; two sentences made clearer (split per seed, grey-pixel variant). Models, recipe, scoring and reading rules are unchanged | no model of this run trained |
