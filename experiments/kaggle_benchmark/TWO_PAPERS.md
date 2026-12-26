@@ -53,3 +53,14 @@ The unchanged notebook makes the split itself: part 1 stops cleanly after about 
 
 Any assertion that says "stop" means the data or code differ from the frozen files: send the log, change nothing.
 The training log shows test scores of single models. Do not stop, extend or change a run because of them.
+
+## Full supervision on the new split (reference for both papers)
+
+Protocol `docs/results/fullsup_newsplit_protocol.md`, notebook `notebooks/kaggle_fullsup_newsplit.ipynb`. 19 models, one session.
+
+* Account: Anurag's own (it holds the dataset; nothing has to be shared). Input: only the dataset, no older notebook output.
+* Time: about 2 h on T4 x2 (estimate from the training times of the finished runs, 521 s and 367 s per model at 100 labels; not measured).
+  Start the real run with at least 3 h of quota left. There is no resume: a broken session is run again.
+* Steps 1-5 above. `SMOKE = True` is already set; send its log before the real run. The real run ends with `DONE`: send `fullsup_newsplit_results.zip`.
+* The percentages against the label budgets are computed afterwards from the zips of the finished runs:
+  `python fullsup_newsplit.py stats --out_root <this zip> --newsplit <zip> --sizeaware <zip> --mvs <zip>` (unpacked folders).
