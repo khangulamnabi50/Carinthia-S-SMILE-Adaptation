@@ -72,3 +72,4 @@ scores come from the results zips `newsplit_results_session2_final.zip`, `sizeaw
 | :--- | :--- | :--- |
 | 2026-12-26 | Protocol frozen | no model of this run trained; all label-budget results on this split seen |
 | 2026-12-26 | Before any run, after the code review: the validity check now recomputes every score from the stored predictions and checks the learning-rate steps; two sentences made clearer (split per seed, grey-pixel variant). Models, recipe, scoring and reading rules are unchanged | no model of this run trained |
+| 2026-12-26 | After the smoke test, wording only: "×0.1 at epochs 8 and 16" counts from 0, so the rate drops after 8 and after 16 finished epochs (from the 9th and 17th epoch in the log), as in every earlier run | smoke test only (seed 10, 32 or 128 steps instead of 6,144 or 24,576; its scores mean nothing) |
