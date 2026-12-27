@@ -8,7 +8,7 @@
 import csv, glob, hashlib, json, os, shutil, subprocess, sys, threading, time
 T0 = time.time()
 
-CODE_COMMIT = "3b34af5455b9afa5676cac9ab3ad0d797b8a1999"    # pinned
+CODE_COMMIT = "2a7e89a6e1b62dbee9e20470ccead3f4ab5e5de6"    # pinned
 SMOKE       = True              # True = short test (seeds 10 and 11, 2 epochs, 5 models); its numbers mean nothing. False = real run
 
 SPLIT_MD5  = "e495ef87716dc10bd45514a62381a887"     # frozen split file
@@ -90,7 +90,9 @@ print(f"data OK: {len(Y)} masks match the split file | pool {sum(r['split'] == '
       f"test {sum(r['split'] == 'test' for r in rows)}")
 
 same_images = hashlib.md5(numpy.load(meta["img_path"]).tobytes()).hexdigest() == IMAGE_MD5
-print("images identical to those the label sets were chosen from:", same_images, "(information only)")
+print("images identical to those the label sets were chosen from:", same_images)
+assert same_images, ("the images differ from those the label sets were chosen from: restart the session (this rebuilds the cache); "
+                     "if it stops here again, send the log to Claude and train nothing")
 
 # 5) training + scoring (no score is printed); the seeds are divided over the two GPUs.
 shutil.rmtree(OUT, ignore_errors=True)
