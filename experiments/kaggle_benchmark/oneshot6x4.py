@@ -191,6 +191,9 @@ def recipe(args):
 
 
 REAL = dict(arch="atomai", epochs=24, lr_decay="8,16", patches_per_epoch=8192)
+# the other training settings: al_pipeline.Config defaults used by `train`; the finished models must have the same (config.json)
+FIXED = dict(seed=42, nb_filters=32, patch_size=128, patches_per_image=200, fg_prob=.5, batch_size=32, lr=1e-3, patience=99,
+             max_val_samples=2048, use_best_checkpoint=False, dice_weight=0.0, amp=True)
 
 
 def problem(out_root, arm, seed, S, L, want):
@@ -204,8 +207,8 @@ def problem(out_root, arm, seed, S, L, want):
     test = sorted(i for i, r in S.items() if r["split"] == "test")
     if J["csv_md5"] != mv.file_md5(p + ".csv"):
         return "score file changed after it was written", None
-    if not csv_valid(P, test, BUDGET) or any(int(x["gt_px"]) != S[int(x["id"])]["gt_px_crop"] for x in P):
-        return "wrong ids, label count or ground truth", None
+    if not csv_valid(P, test, BUDGET) or {x["run"] for x in P} != {name} or any(int(x["gt_px"]) != S[int(x["id"])]["gt_px_crop"] for x in P):
+        return "wrong run name, ids, label count or ground truth", None
     if (J["train_ids"], J["val_ids"]) != tuple(map(list, label_ids(arm, seed, L))):
         return "trained on other label ids", None
     if J["recipe"] != want or J["epochs"] != want["epochs"]:
@@ -217,6 +220,8 @@ def problem(out_root, arm, seed, S, L, want):
         return f"prediction file unreadable ({type(e).__name__})", None
     if mv.pack_md5(packed) != J["pred_md5"] or ids != test or len(shape) != 3 or shape[0] != len(test) or packed.size != (int(np.prod(shape)) + 7) // 8:
         return "prediction file does not match", None
+    if gt.size != (len(test) * int(shape[1]) * min(int(shape[2]), mv.KEEP_W) + 7) // 8:
+        return "stored ground truth has the wrong size", None
 
     def unpack(b, sh):
         return np.unpackbits(b, axis=None)[:int(np.prod(sh))].reshape(sh).astype(bool)
@@ -224,8 +229,8 @@ def problem(out_root, arm, seed, S, L, want):
     got = {int(x["id"]): x for x in P}
     if [int(x["id"]) for x in again] != test or any(float(got[x["id"]][c]) != float(x[c]) for x in again for c in x if c != "run"):
         return "scores do not come from the stored predictions", None
-    if not np.isfinite(np.array(J["loss_curve"], float)).all():
-        return "NaN or infinite loss", None
+    if len(J["loss_curve"]) != want["epochs"] or not np.isfinite(np.array(J["loss_curve"], float)).all():
+        return "incomplete, NaN or infinite loss curve", None
     return None, P
 
 
@@ -268,7 +273,7 @@ def reference(folder, arm, seed, S, old):
     recorded = dict(arch=conf["arch"], epochs=conf["max_epochs"], lr_decay=",".join(map(str, conf["lr_decay_epochs"])),
                     patches_per_epoch=conf["max_samples_per_epoch"])
     h = hist[ROUND]
-    if recorded != REAL or (conf["strategy"], conf["run_seed"]) != (arm, seed) or (
+    if recorded != REAL or {k: conf[k] for k in FIXED} != FIXED or (conf["strategy"], conf["run_seed"]) != (arm, seed) or (
             h["strategy"], h["run_seed"], h["n_train"], h["n_val"], h["epochs"]) != (arm, seed, len(tr), len(va), REAL["epochs"]):
         raise ValueError(f"{name}: wrong arm, seed or training recipe")
     return P
@@ -313,9 +318,10 @@ def summary(M, S, L):
         T += ["", f"**(!) Warning:** the anchor differs from the finished model by more than {DRIFT} in small-defect F1 "
               f"({qa['small_f1']:.4f} vs {qb['small_f1']:.4f}). Contrasts with a finished arm mix two sessions."]
     for v, r in res.items():
+        shown = ("small_f1",) if "grey" in v else SHOWN              # that variant only changes the small-defect images
         T += ["", f"## {v}", "", "| contrast | quantity | mean ± SD | 95 % CI | seeds higher | p (two-sided) | p (Holm, 6 tests) |", "|" + "---|" * 7]
         for c, d in r["contrasts"].items():
-            for q in SHOWN:
+            for q in shown:
                 x = d[q]
                 T.append(f"| {mark(c)} | {q} | {x['mean']:+.4f} ± {x['sd']:.4f} | {x['t_ci95'][0]:+.4f} to {x['t_ci95'][1]:+.4f} | {x['wins']}/12 | "
                          + (f"{x['wilcoxon_p']:.4f} | {x['holm_p']:.4f} |" if q in TESTED else "not tested | |"))

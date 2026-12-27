@@ -374,6 +374,13 @@ def test_oneshot_contrasts_and_holm_by_hand():
     assert "Warning" in md and "raw6x4 - resnet6x4 (!)" not in md
 
 
+def test_oneshot_fixed_settings_are_the_ones_used_for_training():
+    import al_pipeline as alp
+    import oneshot6x4 as o6
+    cfg = alp.Config(seed=42, patience=99, use_best_checkpoint=False)
+    assert {k: getattr(cfg, k) for k in o6.FIXED} == o6.FIXED
+
+
 def test_oneshot_reference_checks_labels_and_recipe(tmp_path):
     import oneshot6x4 as o6
     S, old = ns.load_split(ns.SPLIT), mv.load_labelsets(mv.LABELS)
@@ -381,7 +388,7 @@ def test_oneshot_reference_checks_labels_and_recipe(tmp_path):
     P = rows(S, "random_rs10", 24, .7)
     tr, va = old[("random", 10)]
     good = dict(state=dict(train_ids=list(tr), val_ids=list(va)),
-                config=dict(arch="atomai", max_epochs=24, lr_decay_epochs=[8, 16], max_samples_per_epoch=8192, strategy="random", run_seed=10),
+                config=dict(arch="atomai", max_epochs=24, lr_decay_epochs=[8, 16], max_samples_per_epoch=8192, strategy="random", run_seed=10, **o6.FIXED),
                 history=[dict(strategy="random", run_seed=10, n_train=18, n_val=6, epochs=24)] * (o6.ROUND + 1))
 
     def ref(run="random_rs10", **change):
@@ -392,7 +399,8 @@ def test_oneshot_reference_checks_labels_and_recipe(tmp_path):
         return o6.reference(str(tmp_path), "random", 10, S, old)
     assert len(ref()) == 1000
     for bad in (dict(run="random_rs11"), dict(state=dict(train_ids=list(tr)[::-1], val_ids=list(va))),
-                dict(config=dict(good["config"], max_epochs=12)), dict(config=dict(good["config"], run_seed=11))):
+                dict(config=dict(good["config"], max_epochs=12)), dict(config=dict(good["config"], run_seed=11)),
+                dict(config=dict(good["config"], fg_prob=0.0))):
         with pytest.raises(ValueError):
             ref(**bad)
     P[0]["tp_a50"] = P[0]["pred_px_a50"] + 1
@@ -430,6 +438,8 @@ def test_oneshot_end_to_end_and_check(tiny, tmp_path):
     np.savez(z, **dict(D, shape=np.array([0, *D["shape"][1:]])))
     S0, L0 = ns.load_split(str(split)), o6.load_labelsets()
     assert "prediction file" in o6.problem(str(out), "raw6x4", 10, S0, L0, json.load(open(out / "per_image" / "raw6x4_rs10.json"))["recipe"])[0]
+    np.savez(z, **dict(D, gt=D["gt"][:-1]))
+    assert "ground truth" in o6.problem(str(out), "raw6x4", 10, S0, L0, json.load(open(out / "per_image" / "raw6x4_rs10.json"))["recipe"])[0]
     z.write_bytes(keep[:len(keep) // 2])
     assert "unreadable" in o6.problem(str(out), "raw6x4", 10, S0, L0, json.load(open(out / "per_image" / "raw6x4_rs10.json"))["recipe"])[0]
     z.write_bytes(keep)
