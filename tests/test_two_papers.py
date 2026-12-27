@@ -337,6 +337,18 @@ def test_oneshot_label_sets():
     assert (tr, va) == tuple(map(list, mv.label_ids(mv.load_labelsets(mv.LABELS), "random", 10, 24)))
 
 
+def test_oneshot_image_check():
+    import oneshot6x4 as o6
+    X = np.random.default_rng(0).integers(0, 256, (6, 256, 256), dtype=np.uint8)
+    ref = o6.fingerprint(X)
+    assert o6.images_differ(X, ref) is None and np.load(o6.PRINTS).shape == (4592, 16)
+    noisy = X.copy(); noisy[0, ::50, ::50] ^= 1                                     # rounding differences are allowed
+    assert o6.images_differ(noisy, ref) is None
+    assert "order" in o6.images_differ(X[[1, 0, 2, 3, 4, 5]], ref) and "instead of" in o6.images_differ(X[:5], ref)
+    edge = X.copy(); edge[:, :, 255] = np.minimum(edge[:, :, 255], 250) + 2
+    assert "resizing" in o6.images_differ(edge, ref)
+
+
 def test_oneshot_pick_maps_shuffled_rows_back(monkeypatch):
     import oneshot6x4 as o6
     x = np.arange(200, dtype=np.float32)[:, None] * np.ones((1, 2), np.float32)

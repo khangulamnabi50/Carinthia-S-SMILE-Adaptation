@@ -45,6 +45,8 @@ ROUND = ns.BUDGETS.index(BUDGET)             # training seed of the finished 24-
 ANCHOR_SEED = 10
 DRIFT = .01                    # anchor vs finished model, small-defect F1 (protocol, section 7)
 LABELS = os.path.join(REPO, "docs/results/oneshot6x4/labelsets.csv")
+PRINTS = os.path.join(os.path.dirname(LABELS), "image_fingerprint.npy")
+IMAGE_MD5 = "02f6255fb7a744e8d0d64d0d51d342b3"         # images_u8.npy the label sets were chosen from
 SMILE_SHA256 = "31f0b257d445736717fd30cc6a0713f3eb7b9c41214c14817f7d1d433497abfb"      # SMILE.py of the authors' repository
 WRONG_MASKS = {371, 454, 3006, 3264}         # test images whose mask covers the scan area (found Dec 24)
 CONTRASTS = (("raw6x4", "random"), ("raw6x4", "resnet6x4"), ("resnet6x4", "smile"))
@@ -105,6 +107,37 @@ def select(args):
     with open(args.out, "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(rows[0]), lineterminator="\n")
         w.writeheader(); w.writerows(rows)
+
+
+# ---------------------------------------------------------------------------- are these the images of the selection?
+def fingerprint(X):
+    """Mean grey value of 4 x 4 blocks per image, last row = mean of columns 254 and 255 over all images (they react to the resizing method)."""
+    n, h, w = X.shape
+    f = np.zeros((n + 1, 16), np.float32)
+    for i in range(n):
+        f[i] = np.asarray(X[i], np.float64).reshape(4, h // 4, 4, w // 4).mean((1, 3)).ravel()
+    f[n, :2] = [np.asarray(X[:, :, c], np.float64).mean() for c in (w - 2, w - 1)]
+    return f
+
+
+def images_differ(X, ref):
+    """-> reason or None. 0.1 grey values: the two most similar images differ by 0.20, another resizing method by 0.57 in column 255;
+    another JPEG decoder or rounding stays far below."""
+    if len(X) + 1 != len(ref):
+        return f"{len(X)} images instead of {len(ref) - 1}"
+    d = np.abs(fingerprint(X) - ref)
+    bad = np.nonzero(d[:-1].max(1) > .1)[0]
+    if len(bad):
+        return f"{len(bad)} images differ or are in another order (first ids {bad[:5].tolist()}, largest difference {d[:-1].max():.2f})"
+    return f"another resizing method (border columns differ by {d[-1, 0]:.2f} and {d[-1, 1]:.2f})" if d[-1].max() > .1 else None
+
+
+def images(args):
+    X = np.load(os.path.join(args.data, "images_u8.npy"), mmap_mode="r")
+    same, why = hashlib.md5(X.tobytes()).hexdigest() == IMAGE_MD5, images_differ(X, np.load(PRINTS))
+    print("images match those the label sets were chosen from:", why is None or why, "| identical in every pixel:", same)
+    if why:
+        raise SystemExit("wrong images: train nothing, send this log to Claude")
 
 
 # ---------------------------------------------------------------------------- label sets and jobs
@@ -355,8 +388,8 @@ def stats(args):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["select", "train", "check", "stats"])
-    ap.add_argument("--data", default="", help="carinthia_s_full.pkl, or a folder with images_u8.npy + masks_u8.npy (select: folder)")
+    ap.add_argument("cmd", choices=["select", "images", "train", "check", "stats"])
+    ap.add_argument("--data", default="", help="carinthia_s_full.pkl, or a folder with images_u8.npy + masks_u8.npy (select, images: folder)")
     ap.add_argument("--features", default="", help="select: ResNet18 features written by bench.py, row = image id")
     ap.add_argument("--smile_py", default="", help="select: SMILE.py from the authors' repository")
     ap.add_argument("--out", default=LABELS, help="select: label-set csv")
@@ -371,9 +404,9 @@ def main():
     ap.add_argument("--max_samples_per_epoch", type=int, default=8192)
     ap.add_argument("--num_workers", type=int, default=2)
     args = ap.parse_args()
-    if args.cmd != "select" and not args.out_root:
+    if args.cmd not in ("select", "images") and not args.out_root:
         ap.error("--out_root is required")
-    dict(select=select, train=train, check=check, stats=stats)[args.cmd](args)
+    dict(select=select, images=images, train=train, check=check, stats=stats)[args.cmd](args)
 
 
 if __name__ == "__main__":

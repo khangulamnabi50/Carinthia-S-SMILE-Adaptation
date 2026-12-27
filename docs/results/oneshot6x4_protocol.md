@@ -38,8 +38,8 @@ can confirm or cancel a pre-registered result of Paper 1.
 
 ## 3. The label sets are fixed already
 
-`docs/results/oneshot6x4/labelsets.csv` (md5 `932f6df65c2f6dfd296e8bac54fa5085`) holds all 24 sets with cluster numbers. They were made on a CPU from the
-original Zenodo images, resized to 256 × 256 as for the split. The ResNet18 features were computed again with the same network and code, because the
+`docs/results/oneshot6x4/labelsets.csv` (md5 `a49da1ee28b618139a8ac547e27a48d6`) holds all 24 sets with cluster numbers. They were made on a CPU from the
+original Zenodo images, resized to 256 × 256 with OpenCV `INTER_AREA`, as for the dataset file (`carinthia_s_full.pkl`). The ResNet18 features were computed again with the same network and code, because the
 feature file of the finished runs was not kept in the results zip. t-SNE reacts to tiny numerical differences, so a repeat on another computer can give other
 images; the file is what counts.
 
@@ -47,8 +47,8 @@ Composition, looked at before training (mean per 24 labels; the masks were not u
 
 | Arm | small defects (1-300 px) | empty | over 2,400 px |
 | :--- | :--- | :--- | :--- |
-| `raw6x4` | 1.9 | 2.3 | 4.3 |
-| `resnet6x4` | 2.3 | 2.3 | 4.8 |
+| `raw6x4` | 1.8 | 2.5 | 4.2 |
+| `resnet6x4` | 1.7 | 2.0 | 4.9 |
 | `smile` | 1.7 | 0.6 | 8.9 |
 | `random` | 1.5 | 1.4 | 2.8 |
 | pool share × 24 | 1.9 | 1.2 | 3.3 |
@@ -99,3 +99,4 @@ Three contrasts: **`raw6x4` − `random`** (the authors' recipe against Random),
 | 2026-12-26 | Protocol and label sets frozen | no model of this run trained; all results of `smile` and `random` on this split seen |
 | 2026-12-27 | Code review (CodeRabbit), checks only: the notebook stops if the images are not those the label sets were chosen from; `check` refuses a prediction file of the wrong size; `stats` checks label ids, seed and recipe of the finished `smile` / `random` models and prints the anchor warning of section 7. Label sets, training and analysis are unchanged | no model of the real run trained |
 | 2026-12-27 | Second code review (CodeRabbit, Gemini), checks only: `atomai` is pinned to 0.8.1, the version of the finished runs; `stats` also compares the remaining training settings of the finished models; a damaged prediction file, a wrong run name or a short loss curve is refused; the table without grey-pixel masks shows small F1 only (the other quantities do not change there). Label sets, training and tests are unchanged | no model of the real run trained |
+| 2026-12-27 | **Label sets replaced.** The first sets were chosen from images resized with PIL `BILINEAR`; the dataset file and all finished models use OpenCV `INTER_AREA`. The image check stopped the smoke test before any training. Same code, seeds and settings; on average 9.7 (`raw6x4`) and 5.3 (`resnet6x4`) of 24 images per set are the same as before. The notebook now compares the images with a stored fingerprint (`image_fingerprint.npy`) | no model of the real run trained |
