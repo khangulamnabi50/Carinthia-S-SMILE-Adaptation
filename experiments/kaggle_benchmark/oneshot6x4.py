@@ -24,6 +24,8 @@ import json
 import os
 import sys
 import time
+import zipfile
+import zlib
 from types import SimpleNamespace
 
 import numpy as np
@@ -208,8 +210,11 @@ def problem(out_root, arm, seed, S, L, want):
         return "trained on other label ids", None
     if J["recipe"] != want or J["epochs"] != want["epochs"]:
         return "wrong training recipe", None
-    with np.load(z) as Z:
-        packed, shape, ids, gt = Z["packed"], tuple(Z["shape"]), Z["ids"].tolist(), Z["gt"]
+    try:
+        with np.load(z) as Z:
+            packed, shape, ids, gt = Z["packed"], tuple(Z["shape"]), Z["ids"].tolist(), Z["gt"]
+    except (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile, zlib.error) as e:
+        return f"prediction file unreadable ({type(e).__name__})", None
     if mv.pack_md5(packed) != J["pred_md5"] or ids != test or len(shape) != 3 or shape[0] != len(test) or packed.size != (int(np.prod(shape)) + 7) // 8:
         return "prediction file does not match", None
 
@@ -227,6 +232,10 @@ def problem(out_root, arm, seed, S, L, want):
 def check(args):
     """-> {(arm, seed): rows} of the valid models; writes stats/check.json. Prints no score."""
     S, L = ns.load_split(args.split_csv), load_labelsets()
+    out = os.path.join(args.out_root, "stats")
+    os.makedirs(out, exist_ok=True)
+    if os.path.exists(os.path.join(out, "check.json")):          # an older result must not survive a crash in this check
+        os.remove(os.path.join(out, "check.json"))
     want, M, bad = jobs([int(s) for s in args.seeds.split(",")]), {}, []
     for a, k in want:
         why, P = problem(args.out_root, a, k, S, L, recipe(args))
@@ -235,8 +244,6 @@ def check(args):
         else:
             M[(a, k)] = P
     full = sorted(want) == sorted(jobs(SEEDS)) and recipe(args) == REAL
-    out = os.path.join(args.out_root, "stats")
-    os.makedirs(out, exist_ok=True)
     json.dump(dict(all_valid=not bad, models_ok=len(M), models_expected=len(want), problems=bad, full_run=full),
               open(os.path.join(out, "check.json"), "w"), indent=1)
     print(f"{len(M)} of {len(want)} models valid", *bad, sep="\n  ")
@@ -251,6 +258,8 @@ def reference(folder, arm, seed, S, old):
     if not csv_valid(P, [i for i, r in S.items() if r["split"] == "test"], BUDGET) or any(
             int(x["gt_px"]) != S[int(x["id"])]["gt_px_crop"] for x in P):
         raise ValueError(f"{arm}_rs{seed}: wrong ids, budget or ground truth")
+    if any(not 0 <= int(x[f"tp_a{a}"]) <= min(int(x[f"pred_px_a{a}"]), int(x["gt_px"])) for x in P for a in (0, 50)):
+        raise ValueError(f"{arm}_rs{seed}: impossible pixel counts")
     name = f"{arm}_rs{seed}"
     state, conf, hist = (json.load(open(os.path.join(folder, "runs", name, f + ".json"))) for f in ("state", "config", "history"))
     tr, va = mv.label_ids(old, arm, seed, BUDGET)

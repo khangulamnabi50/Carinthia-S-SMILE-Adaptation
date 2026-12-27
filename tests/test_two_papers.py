@@ -395,6 +395,9 @@ def test_oneshot_reference_checks_labels_and_recipe(tmp_path):
                 dict(config=dict(good["config"], max_epochs=12)), dict(config=dict(good["config"], run_seed=11))):
         with pytest.raises(ValueError):
             ref(**bad)
+    P[0]["tp_a50"] = P[0]["pred_px_a50"] + 1
+    with pytest.raises(ValueError, match="impossible"):
+        ref()
 
 
 def test_oneshot_end_to_end_and_check(tiny, tmp_path):
@@ -427,6 +430,8 @@ def test_oneshot_end_to_end_and_check(tiny, tmp_path):
     np.savez(z, **dict(D, shape=np.array([0, *D["shape"][1:]])))
     S0, L0 = ns.load_split(str(split)), o6.load_labelsets()
     assert "prediction file" in o6.problem(str(out), "raw6x4", 10, S0, L0, json.load(open(out / "per_image" / "raw6x4_rs10.json"))["recipe"])[0]
+    z.write_bytes(keep[:len(keep) // 2])
+    assert "unreadable" in o6.problem(str(out), "raw6x4", 10, S0, L0, json.load(open(out / "per_image" / "raw6x4_rs10.json"))["recipe"])[0]
     z.write_bytes(keep)
     # a changed score, label set or recipe is refused
     S, L = ns.load_split(str(split)), o6.load_labelsets()
