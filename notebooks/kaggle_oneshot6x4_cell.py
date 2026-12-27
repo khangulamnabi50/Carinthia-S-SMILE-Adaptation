@@ -8,7 +8,7 @@
 import csv, glob, hashlib, json, os, shutil, subprocess, sys, threading, time
 T0 = time.time()
 
-CODE_COMMIT = "2a7e89a6e1b62dbee9e20470ccead3f4ab5e5de6"    # pinned
+CODE_COMMIT = "88551193f6a6744ffb88eaa8f531f2c44d2d6def"    # pinned
 SMOKE       = True              # True = short test (seeds 10 and 11, 2 epochs, 5 models); its numbers mean nothing. False = real run
 
 SPLIT_MD5  = "e495ef87716dc10bd45514a62381a887"     # frozen split file
@@ -50,8 +50,8 @@ print("GPU:", torch.cuda.get_device_name(0), "x", n_gpus, "| torch", torch.__ver
 if n_gpus < 2:
     print("!! only one GPU: the real run would take about 2.5 h instead of 1.5. Better: Settings -> Accelerator -> GPU T4 x2")
 from importlib.metadata import version      # what pip itself sees (torch.__version__ can carry an extra +cu label)
-open("/tmp/pin.txt", "w").write("".join(f"{p}=={version(p)}\n" for p in ("torch", "torchvision", "numpy")))
-sh_ok([sys.executable, "-m", "pip", "install", "-q", "--no-deps", "atomai"])
+open("/tmp/pin.txt", "w").write("".join(f"{p}=={version(p)}\n" for p in ("torch", "torchvision", "numpy", "scipy", "scikit-learn")))
+sh_ok([sys.executable, "-m", "pip", "install", "-q", "--no-deps", "atomai==0.8.1"])      # the version of the finished runs
 sh_ok([sys.executable, "-m", "pip", "install", "-q", "-c", "/tmp/pin.txt", "mendeleev", "gpytorch", "progressbar2"])
 
 # 2) code + frozen split
