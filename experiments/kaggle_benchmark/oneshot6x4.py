@@ -135,7 +135,7 @@ def images_differ(X, ref):
 def images(args):
     X = np.load(os.path.join(args.data, "images_u8.npy"), mmap_mode="r")
     same, why = hashlib.md5(X.tobytes()).hexdigest() == IMAGE_MD5, images_differ(X, np.load(PRINTS))
-    print("images match those the label sets were chosen from:", why is None or why, "| identical in every pixel:", same)
+    print("images match the fingerprint of those the label sets were chosen from (tolerant):", why is None or why, "| identical in every pixel:", same)
     if why:
         raise SystemExit("wrong images: train nothing, send this log to Claude")
 
@@ -269,11 +269,11 @@ def problem(out_root, arm, seed, S, L, want):
 
 def check(args):
     """-> {(arm, seed): rows} of the valid models; writes stats/check.json. Prints no score."""
-    S, L = ns.load_split(args.split_csv), load_labelsets()
     out = os.path.join(args.out_root, "stats")
     os.makedirs(out, exist_ok=True)
     if os.path.exists(os.path.join(out, "check.json")):          # an older result must not survive a crash in this check
         os.remove(os.path.join(out, "check.json"))
+    S, L = ns.load_split(args.split_csv), load_labelsets()
     want, M, bad = jobs([int(s) for s in args.seeds.split(",")]), {}, []
     for a, k in want:
         why, P = problem(args.out_root, a, k, S, L, recipe(args))
