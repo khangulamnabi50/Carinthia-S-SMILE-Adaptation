@@ -1,4 +1,5 @@
 """CPU tests for the Paper 1 / Paper 2 code. Run: python -m pytest tests -q   (needs torch, torchvision, sklearn, smp)"""
+import argparse
 import csv
 import json
 import os
@@ -366,6 +367,34 @@ def test_oneshot_contrasts_and_holm_by_hand():
     assert abs(d["holm_p"] - 6 * 2 / 4096) < 1e-12                                       # smallest of six p-values
     assert C["resnet6x4 - smile"]["small_f1"]["mean"] == 0 and C["resnet6x4 - smile"]["small_f1"]["holm_p"] == 1
     assert res["anchor"]["identical_images"] == 1000 and "raw6x4 - resnet6x4" in md
+    assert not res["anchor"]["drift"] and "(!)" not in md
+    M[("anchor", 10)] = rows(S, "anchor_rs10", 24, .5)                                    # far from the finished model
+    res, md = o6.summary(M, S, o6.load_labelsets())
+    assert res["anchor"]["drift"] and "| raw6x4 - random (!) |" in md and "| resnet6x4 - smile (!) |" in md
+    assert "Warning" in md and "raw6x4 - resnet6x4 (!)" not in md
+
+
+def test_oneshot_reference_checks_labels_and_recipe(tmp_path):
+    import oneshot6x4 as o6
+    S, old = ns.load_split(ns.SPLIT), mv.load_labelsets(mv.LABELS)
+    (tmp_path / "eval" / "per_image").mkdir(parents=True); (tmp_path / "runs" / "random_rs10").mkdir(parents=True)
+    P = rows(S, "random_rs10", 24, .7)
+    tr, va = old[("random", 10)]
+    good = dict(state=dict(train_ids=list(tr), val_ids=list(va)),
+                config=dict(arch="atomai", max_epochs=24, lr_decay_epochs=[8, 16], max_samples_per_epoch=8192, strategy="random", run_seed=10),
+                history=[dict(strategy="random", run_seed=10, n_train=18, n_val=6, epochs=24)] * (o6.ROUND + 1))
+
+    def ref(run="random_rs10", **change):
+        with open(tmp_path / "eval" / "per_image" / f"random_rs10_r{o6.ROUND:02d}.csv", "w", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=list(P[0])); w.writeheader(); w.writerows(dict(x, run=run) for x in P)
+        for f, v in {**good, **change}.items():
+            (tmp_path / "runs" / "random_rs10" / f"{f}.json").write_text(json.dumps(v))
+        return o6.reference(str(tmp_path), "random", 10, S, old)
+    assert len(ref()) == 1000
+    for bad in (dict(run="random_rs11"), dict(state=dict(train_ids=list(tr)[::-1], val_ids=list(va))),
+                dict(config=dict(good["config"], max_epochs=12)), dict(config=dict(good["config"], run_seed=11))):
+        with pytest.raises(ValueError):
+            ref(**bad)
 
 
 def test_oneshot_end_to_end_and_check(tiny, tmp_path):
@@ -386,6 +415,19 @@ def test_oneshot_end_to_end_and_check(tiny, tmp_path):
     assert chk()["all_valid"] and not chk()["full_run"]
     r = subprocess.run([sys.executable, f"{KB}/oneshot6x4.py", "stats", "--out_root", str(out), *size], capture_output=True, text=True)
     assert r.returncode and "no summary" in r.stderr and sorted(os.listdir(out / "stats")) == ["check.json"]
+    # the order of the seeds does not matter for "full run"; a prediction file with an empty shape is refused
+    a = argparse.Namespace(out_root=str(out), split_csv=str(split), seeds=",".join(map(str, o6.SEEDS[::-1])), arch="atomai", epochs=24,
+                           lr_decay="8,16", max_samples_per_epoch=8192)
+    o6.check(a)
+    assert chk()["full_run"] and not chk()["all_valid"]
+    z = out / "preds" / "raw6x4_rs10.npz"
+    keep = z.read_bytes()
+    with np.load(z) as Z:
+        D = dict(Z)
+    np.savez(z, **dict(D, shape=np.array([0, *D["shape"][1:]])))
+    S0, L0 = ns.load_split(str(split)), o6.load_labelsets()
+    assert "prediction file" in o6.problem(str(out), "raw6x4", 10, S0, L0, json.load(open(out / "per_image" / "raw6x4_rs10.json"))["recipe"])[0]
+    z.write_bytes(keep)
     # a changed score, label set or recipe is refused
     S, L = ns.load_split(str(split)), o6.load_labelsets()
     want = json.load(open(out / "per_image" / "raw6x4_rs10.json"))["recipe"]

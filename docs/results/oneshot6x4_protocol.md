@@ -97,3 +97,4 @@ Three contrasts: **`raw6x4` − `random`** (the authors' recipe against Random),
 | Date | Change | Results seen? |
 | :--- | :--- | :--- |
 | 2026-12-26 | Protocol and label sets frozen | no model of this run trained; all results of `smile` and `random` on this split seen |
+| 2026-12-27 | Code review (CodeRabbit), checks only: the notebook stops if the images are not those the label sets were chosen from; `check` refuses a prediction file of the wrong size; `stats` checks label ids, seed and recipe of the finished `smile` / `random` models and prints the anchor warning of section 7. Label sets, training and analysis are unchanged | no model of the real run trained |

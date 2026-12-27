@@ -41,6 +41,7 @@ SEEDS = list(ns.SEEDS)                       # 10-21
 BUDGET, N_CLUSTERS, PER_CLUSTER = 24, 6, 4
 ROUND = ns.BUDGETS.index(BUDGET)             # training seed of the finished 24-label models
 ANCHOR_SEED = 10
+DRIFT = .01                    # anchor vs finished model, small-defect F1 (protocol, section 7)
 LABELS = os.path.join(REPO, "docs/results/oneshot6x4/labelsets.csv")
 SMILE_SHA256 = "31f0b257d445736717fd30cc6a0713f3eb7b9c41214c14817f7d1d433497abfb"      # SMILE.py of the authors' repository
 WRONG_MASKS = {371, 454, 3006, 3264}         # test images whose mask covers the scan area (found Dec 24)
@@ -209,14 +210,14 @@ def problem(out_root, arm, seed, S, L, want):
         return "wrong training recipe", None
     with np.load(z) as Z:
         packed, shape, ids, gt = Z["packed"], tuple(Z["shape"]), Z["ids"].tolist(), Z["gt"]
-    if mv.pack_md5(packed) != J["pred_md5"] or ids != test:
+    if mv.pack_md5(packed) != J["pred_md5"] or ids != test or len(shape) != 3 or shape[0] != len(test) or packed.size != (int(np.prod(shape)) + 7) // 8:
         return "prediction file does not match", None
 
     def unpack(b, sh):
         return np.unpackbits(b, axis=None)[:int(np.prod(sh))].reshape(sh).astype(bool)
     again = mv.score_rows(name, BUDGET, test, unpack(packed, shape), unpack(gt, (len(test), shape[1], min(shape[2], mv.KEEP_W))), remove_small)
     got = {int(x["id"]): x for x in P}
-    if any(float(got[x["id"]][c]) != float(x[c]) for x in again for c in x if c != "run"):
+    if [int(x["id"]) for x in again] != test or any(float(got[x["id"]][c]) != float(x[c]) for x in again for c in x if c != "run"):
         return "scores do not come from the stored predictions", None
     if not np.isfinite(np.array(J["loss_curve"], float)).all():
         return "NaN or infinite loss", None
@@ -233,7 +234,7 @@ def check(args):
             bad.append(f"{key(a, k)}: {why}")
         else:
             M[(a, k)] = P
-    full = want == jobs(SEEDS) and recipe(args) == REAL
+    full = sorted(want) == sorted(jobs(SEEDS)) and recipe(args) == REAL
     out = os.path.join(args.out_root, "stats")
     os.makedirs(out, exist_ok=True)
     json.dump(dict(all_valid=not bad, models_ok=len(M), models_expected=len(want), problems=bad, full_run=full),
@@ -243,12 +244,24 @@ def check(args):
 
 
 # ---------------------------------------------------------------------------- numbers
-def reference(folder, arm, seed, S):
-    """Per-image rows of a finished 24-label model of the new-split run, checked against the frozen split."""
+def reference(folder, arm, seed, S, old):
+    """Per-image rows of a finished 24-label model of the new-split run, checked against the frozen split, the frozen label sets
+    (`old`) and the recorded training settings of that run."""
     P = list(csv.DictReader(open(os.path.join(folder, "eval", "per_image", f"{arm}_rs{seed}_r{ROUND:02d}.csv"), newline="")))
     if not csv_valid(P, [i for i, r in S.items() if r["split"] == "test"], BUDGET) or any(
             int(x["gt_px"]) != S[int(x["id"])]["gt_px_crop"] for x in P):
         raise ValueError(f"{arm}_rs{seed}: wrong ids, budget or ground truth")
+    name = f"{arm}_rs{seed}"
+    state, conf, hist = (json.load(open(os.path.join(folder, "runs", name, f + ".json"))) for f in ("state", "config", "history"))
+    tr, va = mv.label_ids(old, arm, seed, BUDGET)
+    if {x["run"] for x in P} != {name} or (state["train_ids"][:len(tr)], state["val_ids"][:len(va)]) != (list(tr), list(va)):
+        raise ValueError(f"{name}: another run, or trained on other label ids")
+    recorded = dict(arch=conf["arch"], epochs=conf["max_epochs"], lr_decay=",".join(map(str, conf["lr_decay_epochs"])),
+                    patches_per_epoch=conf["max_samples_per_epoch"])
+    h = hist[ROUND]
+    if recorded != REAL or (conf["strategy"], conf["run_seed"]) != (arm, seed) or (
+            h["strategy"], h["run_seed"], h["n_train"], h["n_val"], h["epochs"]) != (arm, seed, len(tr), len(va), REAL["epochs"]):
+        raise ValueError(f"{name}: wrong arm, seed or training recipe")
     return P
 
 
@@ -275,6 +288,11 @@ def summary(M, S, L):
                 "small F1 without grey-pixel masks": dict(keep={i for i in small if not S[i]["grey"]})}
     res = {v: analyse(M, S, **kw) for v, kw in variants.items()}
     main, arms = res["ign|50 (main)"], (*ARMS, "smile", "random")
+    new, ref = ({int(x["id"]): x for x in M[k]} for k in (("anchor", ANCHOR_SEED), ("old", ANCHOR_SEED)))
+    same = sum(all(int(new[i][c]) == int(ref[i][c]) for c in ("pred_px_a0", "tp_a0", "pred_px_a50", "tp_a50")) for i in ref)
+    qa, qb = (ns.model_quantities(list(d.values()), S, 50) for d in (new, ref))
+    drift = abs(qa["small_f1"] - qb["small_f1"]) > DRIFT              # then every contrast with a finished arm carries a warning
+    mark = lambda c: c + (" (!)" if drift and c.split(" - ")[1] in ("smile", "random") else "")
     ms = lambda v: f"{np.mean(v):.4f} ± {np.std(v, ddof=1):.4f}"
     T = ["# One-shot 6 x 4 selection, 24 labels, new split (protocol: docs/results/oneshot6x4_protocol.md)", "",
          "Exploratory. 12 seeds, mean ± SD. `smile` and `random` are the finished models with 24 labels.", "",
@@ -282,24 +300,24 @@ def summary(M, S, L):
     for m in arms:
         q = [main["quantities"][f"{m}_rs{k}"] for k in SEEDS]
         T.append(f"| {m} | " + " | ".join(ms([x[c] for x in q]) for c in SHOWN) + f" | {sum(x['small_zero'] >= .5 for x in q)} of 12 |")
+    if drift:
+        T += ["", f"**(!) Warning:** the anchor differs from the finished model by more than {DRIFT} in small-defect F1 "
+              f"({qa['small_f1']:.4f} vs {qb['small_f1']:.4f}). Contrasts with a finished arm mix two sessions."]
     for v, r in res.items():
         T += ["", f"## {v}", "", "| contrast | quantity | mean ± SD | 95 % CI | seeds higher | p (two-sided) | p (Holm, 6 tests) |", "|" + "---|" * 7]
         for c, d in r["contrasts"].items():
             for q in SHOWN:
                 x = d[q]
-                T.append(f"| {c} | {q} | {x['mean']:+.4f} ± {x['sd']:.4f} | {x['t_ci95'][0]:+.4f} to {x['t_ci95'][1]:+.4f} | {x['wins']}/12 | "
+                T.append(f"| {mark(c)} | {q} | {x['mean']:+.4f} ± {x['sd']:.4f} | {x['t_ci95'][0]:+.4f} to {x['t_ci95'][1]:+.4f} | {x['wins']}/12 | "
                          + (f"{x['wilcoxon_p']:.4f} | {x['holm_p']:.4f} |" if q in TESTED else "not tested | |"))
     old = mv.load_labelsets(mv.LABELS)
     sets = {**L, **{(s, k): mv.label_ids(old, s, k, BUDGET) for s in ("smile", "random") for k in SEEDS}}
     comp = {f"{m}_rs{k}": composition(sets[(m, k)][0] + sets[(m, k)][1], S) for m in arms for k in SEEDS}
     T += ["", "## Labelled images (mean of 24)", "", "| arm | small defect | empty | over 2400 px |", "|---|---|---|---|"]
     T += [f"| {m} | " + " | ".join(f"{np.mean([comp[f'{m}_rs{k}'][c] for k in SEEDS]):.1f}" for c in ("small", "empty", "over2400")) + " |" for m in arms]
-    new, ref = ({int(x["id"]): x for x in M[k]} for k in (("anchor", ANCHOR_SEED), ("old", ANCHOR_SEED)))
-    same = sum(all(int(new[i][c]) == int(ref[i][c]) for c in ("pred_px_a0", "tp_a0", "pred_px_a50", "tp_a50")) for i in ref)
-    qa, qb = (ns.model_quantities(list(d.values()), S, 50) for d in (new, ref))
     T += ["", "## Anchor: random_rs10 with 24 labels, trained again", "", f"{same} of {len(ref)} test images have identical pixel counts. "
           + ", ".join(f"{q}: {qa[q]:.4f} (finished run {qb[q]:.4f})" for q in SHOWN)]
-    return dict(variants=res, composition=comp, anchor=dict(identical_images=same, new=qa, old=qb)), "\n".join(T) + "\n"
+    return dict(variants=res, composition=comp, anchor=dict(identical_images=same, drift=bool(drift), new=qa, old=qb)), "\n".join(T) + "\n"
 
 
 def stats(args):
@@ -310,7 +328,8 @@ def stats(args):
     M, S, L, ok = check(args)
     if not ok:
         raise SystemExit("no summary: it is written only when all 25 models of the real run are valid")
-    M.update({(s, k): reference(args.newsplit, s, k, S) for s in ("smile", "random") for k in SEEDS})
+    old = mv.load_labelsets(mv.LABELS)
+    M.update({(s, k): reference(args.newsplit, s, k, S, old) for s in ("smile", "random") for k in SEEDS})
     M[("old", ANCHOR_SEED)] = M[("random", ANCHOR_SEED)]
     res, md = summary(M, S, L)
     json.dump(res, open(os.path.join(out, "stats.json"), "w"), indent=1)
