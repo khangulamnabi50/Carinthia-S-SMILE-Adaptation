@@ -8,12 +8,11 @@
 import csv, glob, hashlib, json, os, shutil, subprocess, sys, threading, time
 T0 = time.time()
 
-CODE_COMMIT = "88551193f6a6744ffb88eaa8f531f2c44d2d6def"    # pinned
+CODE_COMMIT = "e404d74c59b6108848bf6a0c55ad2db047107fb0"    # pinned
 SMOKE       = True              # True = short test (seeds 10 and 11, 2 epochs, 5 models); its numbers mean nothing. False = real run
 
 SPLIT_MD5  = "e495ef87716dc10bd45514a62381a887"     # frozen split file
-LABEL_MD5  = "932f6df65c2f6dfd296e8bac54fa5085"     # frozen label sets
-IMAGE_MD5  = "14e50a9dcad3b8f551dd8bbdd10bf627"     # the 256 x 256 images the label sets were chosen from
+LABEL_MD5  = "a49da1ee28b618139a8ac547e27a48d6"     # frozen label sets
 REPO, CACHE = "/kaggle/working/repo", "/tmp/cache"
 OUT = "/kaggle/working/oneshot6x4_smoke" if SMOKE else "/kaggle/working/oneshot6x4_out"
 md5 = lambda p: hashlib.md5(open(p, "rb").read()).hexdigest()
@@ -89,10 +88,7 @@ assert len(rows) == len(Y) and not bad, f"{len(bad)} masks differ from the split
 print(f"data OK: {len(Y)} masks match the split file | pool {sum(r['split'] == 'pool' for r in rows)} / "
       f"test {sum(r['split'] == 'test' for r in rows)}")
 
-same_images = hashlib.md5(numpy.load(meta["img_path"]).tobytes()).hexdigest() == IMAGE_MD5
-print("images identical to those the label sets were chosen from:", same_images)
-assert same_images, ("the images differ from those the label sets were chosen from: restart the session (this rebuilds the cache); "
-                     "if it stops here again, send the log to Claude and train nothing")
+sh_ok([sys.executable, SCRIPT, "images", "--data", CACHE])      # stops if the images are not those the label sets were chosen from
 
 # 5) training + scoring (no score is printed); the seeds are divided over the two GPUs.
 shutil.rmtree(OUT, ignore_errors=True)
@@ -110,7 +106,7 @@ sh_ok([sys.executable, SCRIPT, "check", "--out_root", OUT, "--seeds", ",".join(G
 # 7) session info + small zip (scores and predictions; the weights stay in the notebook output)
 from importlib.metadata import distributions
 times = {os.path.basename(p)[:-5]: json.load(open(p))["train_seconds"] for p in sorted(glob.glob(f"{OUT}/per_image/*.json"))}
-json.dump(dict(commit=commit, split_md5=SPLIT_MD5, label_md5=LABEL_MD5, same_images=same_images, env_now=now, env_diff_vs_v1={k: list(v) for k, v in diff.items()}, n_gpus=n_gpus,
+json.dump(dict(commit=commit, split_md5=SPLIT_MD5, label_md5=LABEL_MD5, env_now=now, env_diff_vs_v1={k: list(v) for k, v in diff.items()}, n_gpus=n_gpus,
                train_seconds=times, ckpt_md5={os.path.basename(p): md5(p) for p in sorted(glob.glob(f"{OUT}/ckpt/*.pth"))},
                packages={str(d.metadata["Name"]).lower(): d.version for d in distributions()},
                hours=round((time.time() - T0) / 3600, 2), smoke=SMOKE), open(f"{OUT}/session_info.json", "w"), indent=2)
