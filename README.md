@@ -99,6 +99,10 @@ Evaluating `use_best_checkpoint=True` (`patience=99`, identical 24-epoch schedul
 | **K-Center** | 40 | `0.7431 ± 0.2085` | `0.9138` | `-0.1707` | `0.6623 ± 0.3446` | `0.8789` |
 | **K-Center** | 50 | `0.8841 ± 0.0199` | `0.9033` | `-0.0192` | `0.8810 ± 0.0125` | `0.8845` |
 
+> **Correction (Dec 27 2026):** this table does not isolate the checkpoint rule. After 20 labels, SMILE and K-Center also chose other images in `study_v2`. The K-Center
+> rows of both studies come from a restarted variant, not from standard K-Center. See `KNOWN_ISSUES.md`, points 8 and 9 of section 2, and
+> `docs/results/ckpt_kcenter_protocol.md`.
+
 ### Curve-Wide Ablation Verdict (`study_v2_bestckpt` vs. `study_v1`)
 
 | Strategy | `study_v2` Curve F1 | `study_v1` Curve F1 | F1 Delta | `study_v2` Curve IoU | `study_v1` Curve IoU | Best Ep `≤ 8` (of 12) | Median Best Ep |

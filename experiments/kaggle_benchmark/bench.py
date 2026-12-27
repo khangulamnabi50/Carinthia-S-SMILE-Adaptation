@@ -369,6 +369,8 @@ def run_one(args, strategy, run_seed, budgets, feats, meta, device, t_start, alp
             if strategy == "smilehyb":
                 import v2_arms
                 kw["n_random"] = v2_arms.hybrid_n_random(state.n_labeled, k)
+            if strategy == "kcenter":                          # labelled images = first centres of k-center greedy
+                kw = dict(labeled_features=feats[np.asarray(state.train_ids + state.val_ids, dtype=np.int64)])
             if strategy == "typiclust":
                 kw = dict(labeled_feats=feats[np.asarray(state.train_ids + state.val_ids, dtype=np.int64)])
             if strategy in SIZE_ARMS:
