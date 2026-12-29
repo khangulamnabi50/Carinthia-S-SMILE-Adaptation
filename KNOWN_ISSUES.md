@@ -42,7 +42,7 @@
 7. **Post-Hoc Annotation Effort Is a Proxy Only:**
    - `correction_effort_cell.py` measures missed + spurious 8-connected components relative to GT instances—not actual human wall-clock time. It cannot be directly equated to Navaratna et al.'s `~65%` time reduction.
 8. **K-Center in Report 1 Was a Restarted Variant (found Dec 26 2026, fixed Dec 27 2026):**
-   - `run_kcenter_greedy` started every round from a random image and ignored the images labelled before. Sener & Savarese (2018, Algorithm 1) start from the labelled images. All K-Center numbers of `study_v1` and `study_v2_bestckpt` belong to the restarted variant; they are not results of standard K-Center. The corrected baseline is part of `docs/results/ckpt_kcenter_protocol.md`.
+   - `run_kcenter_greedy` started every round from a random image and ignored the images labelled before. Sener & Savarese (2018, Algorithm 1) start from the labelled images. All K-Center numbers of `study_v1` and `study_v2_bestckpt` belong to the restarted variant; they are not results of standard K-Center. The corrected baseline is part of `docs/results/ckpt_kcenter_protocol.md`; results: `docs/results/ckpt_kcenter_results.md`.
 9. **Limits of the `study_v1` / `study_v2_bestckpt` Comparison:**
    - Only the 20-label round and Random compare the same label sets. In later rounds SMILE and K-Center chose images with features of the U-Net, which itself used other weights, so their label sets changed too. The table does not show that best-validation weights degrade every strategy, or degrade them unequally. With 20 labels, best minus last is `-0.017` (Random), `-0.009` (SMILE) and `+0.008` (K-Center), 3 seeds.
 10. **Authors' Demo Non-Determinism (Stage A):**

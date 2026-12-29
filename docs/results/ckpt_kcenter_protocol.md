@@ -113,3 +113,4 @@ of `random_rs10` with 24 labels had identical counts on 704 of 1,000 images and 
 | Date | Change | Results seen? |
 | :--- | :--- | :--- |
 | 2026-12-27 | Protocol frozen | no model of this study trained |
+| 2026-12-29 | No change. Run complete (108 of 108 valid), results in `docs/results/ckpt_kcenter_results.md` | yes |

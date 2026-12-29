@@ -101,7 +101,8 @@ Evaluating `use_best_checkpoint=True` (`patience=99`, identical 24-epoch schedul
 
 > **Correction (Dec 27 2026):** this table does not isolate the checkpoint rule. After 20 labels, SMILE and K-Center also chose other images in `study_v2`. The K-Center
 > rows of both studies come from a restarted variant, not from standard K-Center. See `KNOWN_ISSUES.md`, points 8 and 9 of section 2, and
-> `docs/results/ckpt_kcenter_protocol.md`.
+> `docs/results/ckpt_kcenter_protocol.md`. **New run (Dec 29 2026, 108 models, 12 seeds):** a change of SMILE-style minus Random with the choice of weights was not
+> shown, and best-validation weights did not degrade every strategy. See `docs/results/ckpt_kcenter_results.md`.
 
 ### Curve-Wide Ablation Verdict (`study_v2_bestckpt` vs. `study_v1`)
 
