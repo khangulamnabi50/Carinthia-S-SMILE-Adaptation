@@ -114,3 +114,4 @@ of `random_rs10` with 24 labels had identical counts on 704 of 1,000 images and 
 | :--- | :--- | :--- |
 | 2026-12-27 | Protocol frozen | no model of this study trained |
 | 2026-12-29 | No change. Run complete (108 of 108 valid), results in `docs/results/ckpt_kcenter_results.md` | yes |
+| 2026-12-29 | After a code review: p-values that this protocol does not plan are no longer written to `stats.json` (no table had shown them), and `train` / `resume` stop at invalid files instead of skipping them. No number, label set or training step changed | yes |

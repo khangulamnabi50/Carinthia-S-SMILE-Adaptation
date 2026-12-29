@@ -131,6 +131,17 @@ def test_train_check_and_resume(tiny, trained, tmp_path):
     assert J[0]["pred_md5"] == J[1]["pred_md5"] and J[0]["loss_curve"] == J[1]["loss_curve"]
     assert "stats" not in run("stats", "--out_root", dst, "--newsplit", tmp_path, *common, code=1).split("no summary")[0][-20:]
     assert os.listdir(dst / "stats") == ["check.json"]
+    # damaged or missing weights are not carried over; an invalid model in the output folder stops the run instead of being skipped
+    shutil.copy(trained / "per_image" / p.name, p)
+    (src / "ckpt" / "kcenter_rs10_b024_best.pth").write_bytes(b"")
+    (src / "ckpt" / "smile_rs10_b024_last.pth").unlink()
+    log = run("resume", "--source_root", src, "--out_root", tmp_path / "new", *common)
+    assert "1 finished models carried over" in log and log.count("weights are missing or damaged") == 2
+    (dst / "per_image" / p.name).unlink()
+    for cmd in (["train", "--data", tiny], ["resume", "--source_root", trained]):
+        assert "a file is missing" in run(*cmd, "--out_root", dst, *common, code=1)
+    other = [*common[:2], *(x if x != "3" else "2" for x in SIZE)]
+    assert "wrong training recipe" in run("train", "--data", tiny, "--out_root", trained, *other, code=1)
 
 
 def test_check_refuses_changed_records(tiny, trained, tmp_path):
@@ -219,6 +230,7 @@ def test_analysis_finds_a_reversal_and_leaves_no_change_alone():
     M = {k: dict.fromkeys(ck.WEIGHTS, v["last"]) for k, v in M.items()}
     res = ck.analyse(M, S)
     assert not any(res["conclusion_differs"].values()) and res["change"]["iou"]["holm_p"] == 1.0
+    assert json.dumps(res).count("wilcoxon_p") == 2                                                 # only the two planned tests
 
 
 def test_summary_end_to_end(tmp_path):

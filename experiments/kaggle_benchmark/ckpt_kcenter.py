@@ -182,7 +182,7 @@ def train(args):
     for n, (source, seed, b) in enumerate(todo, 1):
         name, (tr, va) = key(source, seed, b), mv.label_ids(L, source, seed, b)
         p = os.path.join(args.out_root, "per_image", name)
-        if os.path.exists(p + ".json"):                   # written last
+        if finished(args.out_root, source, seed, b, S, L, recipe(args)):
             continue
         if args.deadline and time.time() + 1.3 * (slowest or 900) > args.deadline:
             print(f"[time] stopping before {name}; run again with this output attached to continue", flush=True)
@@ -285,6 +285,27 @@ def problem(root, source, seed, b, S, L, want):
     return None, P
 
 
+def finished(root, source, seed, b, S, L, want):
+    """True if a valid model is already in the output folder. Stops at an invalid one: nothing is skipped or overwritten silently."""
+    p = os.path.join(root, "per_image", key(source, seed, b) + ".json")                 # the json is written last
+    if not os.path.exists(p):
+        return False
+    why, _ = problem(root, source, seed, b, S, L, want)
+    if why:
+        raise SystemExit(f"{p} is there, but the model is not valid ({'a file is missing' if why == 'missing' else why}). "
+                         "Delete this json to train the model again, or use another --out_root.")
+    return True
+
+
+def bad_weights(root, name):
+    """The stored weights must be the ones that were scored. `check` does not need them: the results zip has no weights."""
+    want = json.load(open(os.path.join(root, "per_image", name + ".json")))["ckpt_md5"]
+    for w in WEIGHTS:
+        f = os.path.join(root, "ckpt", f"{name}_{w}.pth")
+        if not os.path.exists(f) or mv.file_md5(f) != want[w]:
+            return f"the {w} weights are missing or damaged"
+
+
 def check(args):
     """-> {(source, seed, budget): {weights: rows}} of the valid models; writes stats/check.json. Prints no score."""
     S, L = ns.load_split(args.split_csv), load_labels()
@@ -317,9 +338,9 @@ def resume(args):
     n = 0
     for s, k, b in jobs(ints(args.seeds), ints(args.budgets)):
         name = key(s, k, b)
-        if os.path.exists(os.path.join(args.out_root, "per_image", name + ".json")):
+        if finished(args.out_root, s, k, b, S, L, recipe(args)):
             continue
-        why, _ = problem(args.source_root, s, k, b, S, L, recipe(args))
+        why = problem(args.source_root, s, k, b, S, L, recipe(args))[0] or bad_weights(args.source_root, name)
         if why:
             if why != "missing":
                 print(f"!! {name} is not carried over: {why}")
@@ -327,8 +348,8 @@ def resume(args):
         for f in (*(f"ckpt/{name}_{w}.pth" for w in WEIGHTS), f"preds/{name}.npz",
                   *(f"per_image/{name}_{w}.csv" for w in WEIGHTS), f"per_image/{name}.json"):               # json last
             src, dst = os.path.join(args.source_root, f), os.path.join(args.out_root, f)
-            if os.path.exists(src) or not f.startswith("ckpt/"):
-                shutil.copyfile(src, dst + ".tmp"); os.replace(dst + ".tmp", dst)
+            shutil.copyfile(src, dst + ".tmp")
+            os.replace(dst + ".tmp", dst)
         n += 1
     print(f"{n} finished models carried over from {args.source_root}")
 
@@ -355,9 +376,12 @@ def analyse(M, S, a=50, drop=()):
     T, res = table(M, S, a, drop), {}
     gap = lambda x, y, w, q: T[(x, w, q)] - T[(y, w, q)]
     shift = lambda s, q, w: T[(s, w, q)] - T[(s, "last", q)]
-    both = lambda A: dict(mean=ns.compare(A.mean(1)), by_budget={str(b): ns.compare(A[:, i]) for i, b in enumerate(BUDGETS)})
+    describe = lambda d: {k: v for k, v in ns.compare(d).items() if k not in ("wilcoxon_p", "ties_or_zeros")}
+    both = lambda A: dict(mean=describe(A.mean(1)), by_budget={str(b): describe(A[:, i]) for i, b in enumerate(BUDGETS)})
     res["change"], res["change_large"] = ({q: both(gap("smile", "random", w, q) - gap("smile", "random", "last", q)) for q in SHOWN}
                                           for w in ("best", "large"))            # only "best" is tested
+    for q in TESTED:                                      # the only two tests of the protocol
+        res["change"][q]["mean"] = ns.compare((gap("smile", "random", "best", q) - gap("smile", "random", "last", q)).mean(1))
     for q, p in zip(TESTED, holm([res["change"][q]["mean"]["wilcoxon_p"] for q in TESTED])):
         res["change"][q]["holm_p"] = p
     res["smile_minus_random"] = {q: {w: both(gap("smile", "random", w, q)) for w in WEIGHTS} for q in SHOWN}
@@ -440,8 +464,8 @@ def report(res, repro, ov, comp, ep):
     T += ["", "## Best-validation minus last-epoch weights per method", "", f"| method | weights | quantity | {H} |", "|" + "---|" * 6]
     T += [f"| {s} | {w} | {q} | {r(A[f'{w}_minus_last'][s][q]['mean'])} |" for s in SOURCES for w in ("best", "large") for q in SHOWN]
     T += ["", "## Large-validation diagnostic: epoch chosen on 300 extra images (`large`), outside the label budget, no test", "",
-          "These images are not part of any label budget. The result says whether a small validation set is the reason for a change, "
-          "not what a user with 24 to 100 labels would get.", "",
+          "These images are not part of any label budget. The result can suggest a noisy small validation set as a possible reason "
+          "for a change, but does not prove it. It is not what a user with 24 to 100 labels would get.", "",
           "| quantity | " + " | ".join(f"{t}: {h}" for t in ("SMILE-style - Random", "change (large - last)") for h in H.split(" | ")) + " |",
           "|" + "---|" * 7]
     T += [f"| {q} | {r(A['smile_minus_random'][q]['large']['mean'])} | {r(A['change_large'][q]['mean'])} |" for q in SHOWN]

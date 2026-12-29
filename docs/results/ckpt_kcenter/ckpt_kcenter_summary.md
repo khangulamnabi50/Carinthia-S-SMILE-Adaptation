@@ -64,7 +64,7 @@ Exploratory. Mean over 24, 50 and 100 labels, 12 paired seeds.
 
 ## Large-validation diagnostic: epoch chosen on 300 extra images (`large`), outside the label budget, no test
 
-These images are not part of any label budget. The result says whether a small validation set is the reason for a change, not what a user with 24 to 100 labels would get.
+These images are not part of any label budget. The result can suggest a noisy small validation set as a possible reason for a change, but does not prove it. It is not what a user with 24 to 100 labels would get.
 
 | quantity | SMILE-style - Random: mean ± SD | SMILE-style - Random: 95 % CI | SMILE-style - Random: seeds > 0 | change (large - last): mean ± SD | change (large - last): 95 % CI | change (large - last): seeds > 0 |
 |---|---|---|---|---|---|---|
