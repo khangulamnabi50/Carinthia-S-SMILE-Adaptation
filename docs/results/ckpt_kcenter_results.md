@@ -12,8 +12,8 @@ Mean over 24, 50 and 100 labels, 12 paired seeds, 95 % paired-t interval. Exact 
 
 | Quantity | Last epoch (main) | Best validation | Change (best − last) | p | Holm p |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| Small-defect F1 | −0.027 [−0.055, +0.002] | −0.013 [−0.038, +0.013] | +0.014 [+0.000, +0.028] | .043 | .085 |
-| Pooled IoU | +0.013 [+0.000, +0.027] | +0.020 [+0.005, +0.035] | +0.007 [−0.002, +0.015] | .176 | .176 |
+| Small-defect F1 | −0.027 [−0.055, +0.002] | −0.012 [−0.038, +0.013] | +0.014 [+0.000, +0.028] | .043 | .085 |
+| Pooled IoU | +0.014 [+0.000, +0.027] | +0.020 [+0.005, +0.035] | +0.007 [−0.002, +0.015] | .176 | .176 |
 
 * **A change was not shown** (both Holm p above .05). The direction is the same under both weights, and so is the side of 0 on which each interval lies, so the
   reversal rule of the protocol (section 6, rule 2) does not apply.
@@ -24,15 +24,15 @@ Mean over 24, 50 and 100 labels, 12 paired seeds, 95 % paired-t interval. Exact 
 
 | Method | Small-defect F1 | Pooled IoU |
 | :--- | ---: | ---: |
-| Random | −0.007 [−0.021, +0.006] | −0.009 [−0.018, −0.001] |
+| Random | −0.007 [−0.021, +0.006] | −0.009 [−0.017, −0.000] |
 | SMILE-style | +0.007 [−0.009, +0.023] | −0.002 [−0.006, +0.001] |
-| K-Center | +0.050 [+0.026, +0.074] | −0.004 [−0.007, −0.001] |
+| K-Center | +0.050 [+0.026, +0.073] | −0.004 [−0.007, −0.001] |
 
 So "best-validation weights degrade every strategy" (first README version) does not hold here: it depends on the method and on the metric.
 
 ## 3. Large-validation diagnostic (300 extra images, outside the label budget, no test)
 
-With the epoch chosen on 300 extra images, the change of SMILE-style − Random is +0.001 [−0.012, +0.013] for small defects and −0.001 [−0.006, +0.004] for IoU.
+With the epoch chosen on 300 extra images, the change of SMILE-style − Random is +0.000 [−0.011, +0.012] for small defects and −0.001 [−0.006, +0.004] for IoU.
 The larger change with the small validation sets is not there. A noisy small validation set is a possible reason, not a proven one.
 With these weights SMILE-style − Random is −0.026 [−0.049, −0.004] for small defects: about the same mean as with the last epoch, with an interval that excludes 0.
 
