@@ -10,10 +10,12 @@ contrasts and their change were also computed by a second script that shares no 
 
 Mean over 24, 50 and 100 labels, 12 paired seeds, 95 % paired-t interval. Exact Wilcoxon, Holm over two tests.
 
+Each cell: mean ± SD, interval, seeds above 0.
+
 | Quantity | Last epoch (main) | Best validation | Change (best − last) | p | Holm p |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| Small-defect F1 | −0.027 [−0.055, +0.002] | −0.012 [−0.038, +0.013] | +0.014 [+0.000, +0.028] | .043 | .085 |
-| Pooled IoU | +0.014 [+0.000, +0.027] | +0.020 [+0.005, +0.035] | +0.007 [−0.002, +0.015] | .176 | .176 |
+| Small-defect F1 | −0.027 ± 0.045 [−0.055, +0.002], 4/12 | −0.012 ± 0.040 [−0.038, +0.013], 5/12 | +0.014 ± 0.022 [+0.000, +0.028], 8/12 | .042 | .085 |
+| Pooled IoU | +0.014 ± 0.021 [+0.000, +0.027], 10/12 | +0.020 ± 0.024 [+0.005, +0.035], 9/12 | +0.007 ± 0.014 [−0.002, +0.015], 8/12 | .176 | .176 |
 
 * **A change was not shown** (both Holm p above .05). The direction is the same under both weights, and so is the side of 0 on which each interval lies, so the
   reversal rule of the protocol (section 6, rule 2) does not apply.
@@ -28,12 +30,15 @@ Mean over 24, 50 and 100 labels, 12 paired seeds, 95 % paired-t interval. Exact 
 | SMILE-style | +0.007 [−0.009, +0.023] | −0.002 [−0.006, +0.001] |
 | K-Center | +0.050 [+0.026, +0.073] | −0.004 [−0.007, −0.001] |
 
-So "best-validation weights degrade every strategy" (first README version) does not hold here: it depends on the method and on the metric.
+Untested description: this run does not show the pattern "best-validation weights degrade every strategy" (first README version). The small-defect intervals of
+Random and SMILE-style include 0, and the only large gain is that of K-Center, which is one nearly fixed label set (section 4).
 
 ## 3. Large-validation diagnostic (300 extra images, outside the label budget, no test)
 
 With the epoch chosen on 300 extra images, the change of SMILE-style − Random is +0.000 [−0.011, +0.012] for small defects and −0.001 [−0.006, +0.004] for IoU.
 The larger change with the small validation sets is not there. A noisy small validation set is a possible reason, not a proven one.
+Limits of the 300 images: they were drawn within size classes, with the pool masks, and the most extreme defects are missing because K-Center and SMILE-style had
+labelled them.
 With these weights SMILE-style − Random is −0.026 [−0.049, −0.004] for small defects: about the same mean as with the last epoch, with an interval that excludes 0.
 
 ## 4. K-Center (greedy K-Center on fixed ResNet18 features, no test)
@@ -46,7 +51,7 @@ With these weights SMILE-style − Random is −0.026 [−0.049, −0.004] for s
 
 * K-Center − Random for small defects: −0.115 [−0.159, −0.071] with the last epoch, −0.058 [−0.091, −0.024] with best-validation weights.
 * K-Center − Random for IoU: +0.017 [−0.001, +0.036] and +0.022 [+0.004, +0.040].
-* Its label sets hold 0.2 small defects of 24 and 88 of 100 defects over 2,400 px. That fits the low small-defect score; the cause was not tested.
+* Its label sets hold, with 24 / 100 labels (mean over seeds): 0.2 / 0.5 small defects, 0 / 0 empty images, 21.3 / 88.3 defects over 2,400 px. That fits the low small-defect score; the cause was not tested.
 * **One nearly fixed label set, trained 12 times:** two seeds share 19.9 of 24 and 85.0 of 100 images. The intervals show training and split variation, hardly any
   selection variation. They say nothing about K-Center with learned features.
 
@@ -60,10 +65,27 @@ The 72 SMILE-style and Random models were trained a second time with the same la
 | Pooled IoU | +0.0135 [+0.0003, +0.0268] | +0.0135 [+0.0002, +0.0269] |
 
 39 of 72 models are identical in all pixel counts. Three differ by more than 0.01 in small-defect F1 (`random_rs12_b050` +0.038, `random_rs17_b024` +0.038,
-`smile_rs20_b024` +0.049); their IoU differs by at most 0.0015. The training is therefore not bit-identical on this GPU setup, and one model with 80 small test
-images can move by up to 0.05. Conclusions must rest on the mean of 12 seeds. This is a repeat of the same seeds, not new evidence.
+`smile_rs20_b024` +0.049); their IoU differs by at most 0.0015. The training is therefore not bit-identical on this GPU setup, and single small-defect
+F1 scores (80 test images) moved by up to 0.049 here. This is the largest value seen, not an upper bound. Conclusions must rest on the mean of 12 seeds. This is a repeat of the same seeds, not new evidence.
 
-## 6. Limits
+## 6. Per budget, chosen epochs and sensitivity
 
-Same 1,000 test images as before, one dataset, one training recipe, 80 small test defects. "SMILE-style" is the iterative variant of this repository, not the
-authors' 6 × 4 selection.
+Change (best − last) of SMILE-style − Random per budget, no test:
+
+| Labels (validation images) | Small-defect F1 | Pooled IoU |
+| :--- | ---: | ---: |
+| 24 (6) | −0.006 [−0.026, +0.015] | +0.004 [−0.011, +0.019] |
+| 50 (11) | +0.022 [−0.015, +0.059] | +0.006 [−0.013, +0.025] |
+| 100 (23) | +0.027 [−0.004, +0.058] | +0.009 [−0.006, +0.025] |
+
+Sensitivity of the change in small-defect F1 (p without correction): without the 50 px filter +0.014 [+0.002, +0.026], p = .034; without the 4 wrong masks the
+same as the main result, because none of the 4 is a small defect. The change in IoU is +0.007 with p = .176 in both. The chosen epochs of all 108 models are in `stats.json`
+(`epochs`), their means in the summary.
+
+## 7. Limits
+
+* **Low precision with 12 seeds.** The SD of the change in small-defect F1 is 0.022. An equivalence margin of ±0.01 would need about 0.0075 (protocol, section 4).
+  So this run can neither show nor rule out a small change.
+* The mean over 24, 50 and 100 labels mixes validation sets of 6, 11 and 23 images. The effect of the weights may differ between them (section 6).
+* Same 1,000 test images as before, one dataset, one training recipe, 80 small test defects. "SMILE-style" is the iterative variant of this repository,
+  not the authors' 6 × 4 selection.
