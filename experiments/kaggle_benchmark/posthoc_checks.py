@@ -73,15 +73,32 @@ def newsplit(path, cls):
     for k, v in res.items():
         line(k, np.array(v["smile"]) - np.array(v["random"]))
     print("\nThe two variants that both round to +0.0175:", *(f"{k}: {np.mean(np.array(res[k]['smile']) - np.array(res[k]['random'])):+.6f};" for k in ("H2, no 50 px filter", "H2, without the 4 wrong test masks")))
+    print("\n## New split: large-defect F1, mean over 11 budgets, SMILE-style - Random\n")
+    print("| check | mean ± SD | paired-t 95 % CI | seeds higher |\n|---|---|---|---|")
+    big = {k: {"smile": [], "random": []} for k in ("H3, main scoring", "H3, without the 4 wrong test masks")}
+    for arm in ("smile", "random"):
+        for s in SEEDS:
+            f1 = {k: [] for k in big}
+            for b in range(11):
+                R = read(z, f"eval/per_image/{arm}_rs{s}_r{b:02d}.csv")
+                gt, i = (np.array([int(x[c]) for x in R]) for c in ("gt_px", "id"))
+                y = np.array([float(x["f1_a50"]) for x in R])
+                f1["H3, main scoring"].append(y[gt > 300].mean())
+                f1["H3, without the 4 wrong test masks"].append(y[(gt > 300) & ~np.isin(i, WRONG)].mean())
+            for k in big:
+                big[k][arm].append(np.mean(f1[k]))
+    for k, v in big.items():
+        line(k, np.array(v["smile"]) - np.array(v["random"]), p=False)
     k = "H2, main scoring"
     print("\nH2, two-sided p without one seed:", loo(np.array(res[k]["smile"]) - np.array(res[k]["random"]), "two-sided"))
     print("\nClass-4 test images:", sum(cls[int(x["id"])] == 4 for x in rows))
     for arm in ("smile", "random"):
-        n = []
+        n = {50: [], 100: []}
         for s in SEEDS:
             st = json.loads(z.read(f"runs/{arm}_rs{s}/state.json"))
-            n.append(sum(cls[int(i)] == 4 for i in st["train_ids"] + st["val_ids"]))
-        print(f"Class-4 images among the 100 labels, {arm}: mean {np.mean(n):.1f}")
+            for b, ids in ((50, st["train_ids"][:39] + st["val_ids"][:11]), (100, st["train_ids"] + st["val_ids"])):   # ids are in labelling order
+                n[b].append(sum(cls[int(i)] == 4 for i in ids))
+        print(f"Class-4 images among the first 50 / 100 labels, {arm}: mean {np.mean(n[50]):.1f} / {np.mean(n[100]):.1f}")
 
 
 def mvs(path):
@@ -118,6 +135,10 @@ def mvs(path):
     line("small F1, Dice term, random start", cell("scratch_dicebce") - cell("scratch_bce"))
     line("small F1, Dice term, ImageNet start", cell("imagenet_dicebce") - cell("imagenet_bce"))
     line("small F1, ImageNet + Dice - random start + Dice", cell("imagenet_dicebce") - cell("scratch_dicebce"))
+    line("small F1, ImageNet - random start, BCE only", cell("imagenet_bce") - cell("scratch_bce"))
+    keep = [i for i, s in enumerate(SEEDS) if s not in (11, 18)]
+    line("small F1, ImageNet + Dice - random start + Dice, without seeds 11 and 18", (cell("imagenet_dicebce") - cell("scratch_dicebce"))[keep])
+    line("large F1, ImageNet - random start, BCE only", cell("imagenet_bce", "large") - cell("scratch_bce", "large"))
     line("large F1, ImageNet + Dice - random start + Dice", cell("imagenet_dicebce", "large") - cell("scratch_dicebce", "large"))
     line("small F1, baseline deficit (Random - SMILE-style)", gap("scratch_bce"))
     line("small F1, baseline deficit, no 50 px filter", gap("scratch_bce", "a0"))

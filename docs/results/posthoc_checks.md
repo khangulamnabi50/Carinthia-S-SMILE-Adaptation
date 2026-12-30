@@ -12,11 +12,18 @@
 
 The two variants that both round to +0.0175: H2, no 50 px filter: +0.017475; H2, without the 4 wrong test masks: +0.017511;
 
+## New split: large-defect F1, mean over 11 budgets, SMILE-style - Random
+
+| check | mean ± SD | paired-t 95 % CI | seeds higher |
+|---|---|---|---|
+| H3, main scoring | +0.0010 ± 0.0077 | [-0.0039, +0.0059] | 8/12 |
+| H3, without the 4 wrong test masks | +0.0012 ± 0.0079 | [-0.0039, +0.0062] | 8/12 |
+
 H2, two-sided p without one seed: {10: 0.042, 11: 0.042, 12: 0.042, 13: 0.0537, 14: 0.042, 15: 0.0244, 16: 0.042, 17: 0.042, 18: 0.0537, 19: 0.0029, 20: 0.0322, 21: 0.0537}
 
 Class-4 test images: 63
-Class-4 images among the 100 labels, smile: mean 22.7
-Class-4 images among the 100 labels, random: mean 5.9
+Class-4 images among the first 50 / 100 labels, smile: mean 11.2 / 22.7
+Class-4 images among the first 50 / 100 labels, random: mean 3.2 / 5.9
 
 ## Model or selection: mean over 24, 50 and 100 labels
 
@@ -25,6 +32,9 @@ Class-4 images among the 100 labels, random: mean 5.9
 | small F1, Dice term, random start | +0.0499 ± 0.0334 | [+0.0287, +0.0712] | 11/12 | two-sided p 0.0010 |
 | small F1, Dice term, ImageNet start | +0.0123 ± 0.0138 | [+0.0035, +0.0211] | 9/12 | two-sided p 0.0122 |
 | small F1, ImageNet + Dice - random start + Dice | -0.0108 ± 0.0183 | [-0.0224, +0.0008] | 5/12 | two-sided p 0.1294 |
+| small F1, ImageNet - random start, BCE only | +0.0268 ± 0.0422 | [-0.0000, +0.0536] | 9/12 | two-sided p 0.0640 |
+| small F1, ImageNet + Dice - random start + Dice, without seeds 11 and 18 | -0.0133 ± 0.0192 | [-0.0270, +0.0005] | 3/10 | two-sided p 0.0488 |
+| large F1, ImageNet - random start, BCE only | +0.0082 ± 0.0038 | [+0.0058, +0.0107] | 12/12 | two-sided p 0.0005 |
 | large F1, ImageNet + Dice - random start + Dice | +0.0057 ± 0.0023 | [+0.0042, +0.0071] | 12/12 | two-sided p 0.0005 |
 | small F1, baseline deficit (Random - SMILE-style) | +0.0352 ± 0.0622 | [-0.0044, +0.0747] | 9/12 | two-sided p 0.0640 |
 | small F1, baseline deficit, no 50 px filter | +0.0147 ± 0.0528 | [-0.0188, +0.0482] | 8/12 | two-sided p 0.4697 |
