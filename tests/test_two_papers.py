@@ -420,6 +420,27 @@ def test_oneshot_reference_checks_labels_and_recipe(tmp_path):
         ref()
 
 
+def test_oneshot_unpack_both_layouts_and_sizes():
+    import oneshot6x4 as o6
+    m = np.random.default_rng(0).random((4, 5, 7)) > .5                     # 35 pixels per image: not a multiple of 8
+    rows, flat = np.packbits(m.reshape(4, -1), axis=1), np.packbits(m)
+    assert rows.size != flat.size and (o6.unpack(rows, m.shape) == m).all() and (o6.unpack(flat, m.shape) == m).all()
+    assert o6.unpack(rows[:, :-1], m.shape) is None and o6.unpack(flat[:-1], m.shape) is None
+    for shape in ((0, 5, 7), (4, 0, 7), (4, 5, 0), (4, -5, -7)):
+        assert o6.unpack(rows, shape) is None and o6.unpack(np.empty((4, 0), np.uint8), shape) is None
+
+
+def test_oneshot_pick_refuses_repeats(monkeypatch):
+    import oneshot6x4 as o6
+
+    class Twice:
+        def __init__(self, **kw): pass
+        def fit(self, e): return {0: list(range(24)), 1: [0]}               # 25 picks, 24 different images
+    monkeypatch.setattr(o6, "embed", lambda arm, x, seed: x)
+    with pytest.raises(RuntimeError, match="25 picks, 24 different"):
+        o6.pick("raw6x4", np.zeros((30, 2)), 10, Twice)
+
+
 def test_oneshot_end_to_end_and_check(tiny, tmp_path):
     """Real training code on tiny images; the frozen split keeps its ids but gets the ground truth of the tiny masks."""
     import oneshot6x4 as o6
@@ -450,6 +471,12 @@ def test_oneshot_end_to_end_and_check(tiny, tmp_path):
     np.savez(z, **dict(D, shape=np.array([0, *D["shape"][1:]])))
     S0, L0 = ns.load_split(str(split)), o6.load_labelsets()
     assert "prediction file" in o6.problem(str(out), "raw6x4", 10, S0, L0, json.load(open(out / "per_image" / "raw6x4_rs10.json"))["recipe"])[0]
+    np.savez(z, **dict(D, packed=D["packed"][:, :0], shape=np.array([D["shape"][0], 0, D["shape"][2]])))
+    j0 = out / "per_image" / "raw6x4_rs10.json"
+    was = j0.read_text()
+    j0.write_text(json.dumps(dict(json.loads(was), pred_md5=mv.pack_md5(D["packed"][:, :0]))))       # the checksum alone would pass
+    assert "its shape" in o6.problem(str(out), "raw6x4", 10, S0, L0, json.loads(was)["recipe"])[0]
+    j0.write_text(was)
     np.savez(z, **dict(D, gt=D["gt"][:-1]))
     assert "ground truth" in o6.problem(str(out), "raw6x4", 10, S0, L0, json.load(open(out / "per_image" / "raw6x4_rs10.json"))["recipe"])[0]
     z.write_bytes(keep[:len(keep) // 2])

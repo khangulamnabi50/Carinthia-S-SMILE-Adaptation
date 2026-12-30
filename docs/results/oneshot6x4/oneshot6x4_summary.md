@@ -77,6 +77,8 @@ Exploratory. 12 seeds, mean ± SD. `smile` and `random` are the finished models 
 | raw6x4 - resnet6x4 | small_f1 | +0.0204 ± 0.0552 | -0.0147 to +0.0555 | 7/12 | 0.2661 | 1.0000 |
 | resnet6x4 - smile | small_f1 | +0.0207 ± 0.0659 | -0.0212 to +0.0625 | 7/12 | 0.2334 | 1.0000 |
 
+The Holm column counts six tests, as in the protocol: the three above and the three pooled-IoU tests, which this variant does not change. Holm over the three small-defect tests alone: 0.7002, 0.7002, 0.7002.
+
 ## Labelled images (mean of 24)
 
 | arm | small defect | empty | over 2400 px |

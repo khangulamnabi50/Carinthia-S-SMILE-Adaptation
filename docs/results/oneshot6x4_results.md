@@ -23,15 +23,17 @@ Empty F1 is 1.0000 for every arm.
 
 | Contrast | Quantity | Mean ± SD [95 % CI] | Seeds higher | p | Holm p |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `raw6x4` − `random` (authors' recipe against Random) | small F1 | +0.0166 ± 0.0687 [−0.0271, +0.0603] | 10/12 | .151 | .908 |
-| | pooled IoU | +0.0138 ± 0.0429 [−0.0134, +0.0411] | 7/12 | .424 | 1 |
-| `raw6x4` − `resnet6x4` (input) | small F1 | +0.0207 ± 0.0645 [−0.0203, +0.0616] | 7/12 | .424 | 1 |
-| | pooled IoU | −0.0028 ± 0.0353 [−0.0252, +0.0196] | 4/12 | .733 | 1 |
-| `resnet6x4` − `smile` (rule) | small F1 | +0.0247 ± 0.0730 [−0.0217, +0.0711] | 9/12 | .176 | .908 |
-| | pooled IoU | −0.0018 ± 0.0297 [−0.0207, +0.0171] | 6/12 | .970 | 1 |
+| `raw6x4` − `random` (authors' recipe against Random) | small F1 | +0.0166 ± 0.0687 [−0.0271, +0.0603] | 10/12 | .1514 | .9082 |
+| | pooled IoU | +0.0138 ± 0.0429 [−0.0134, +0.0411] | 7/12 | .4238 | 1.0000 |
+| `raw6x4` − `resnet6x4` (input) | small F1 | +0.0207 ± 0.0645 [−0.0203, +0.0616] | 7/12 | .4238 | 1.0000 |
+| | pooled IoU | −0.0028 ± 0.0353 [−0.0252, +0.0196] | 4/12 | .7334 | 1.0000 |
+| `resnet6x4` − `smile` (rule) | small F1 | +0.0247 ± 0.0730 [−0.0217, +0.0711] | 9/12 | .1763 | .9082 |
+| | pooled IoU | −0.0018 ± 0.0297 [−0.0207, +0.0171] | 6/12 | .9697 | 1.0000 |
 
 **No difference was shown.** This is not evidence that the arms are equal: the small-defect intervals reach from about −0.03 to +0.07. The sensitivity variants (no 50 px
-filter, without the 4 known wrong masks, without grey-pixel masks) show no difference either (every Holm p at least .908).
+filter, without the 4 known wrong masks, without grey-pixel masks) show no difference either (every Holm p over six tests at least .9082). The variant without grey-pixel masks changes
+only the three small-defect tests; its Holm p-values still count all six (three small F1, three unchanged pooled IoU). Holm over its three small-defect tests alone gives at least .7002.
+Bootstrap intervals of all contrasts are in `stats.json` (`boot_ci95`).
 
 ## 4. Drift between sessions
 
@@ -43,14 +45,18 @@ Checked afterwards, not planned: with those repeated `random` and `smile` models
 
 | Contrast | Quantity | Finished models | Repeated models |
 | :--- | :--- | :--- | :--- |
-| `raw6x4` − `random` | small F1 | +0.0166, p = .151 | +0.0138 [−0.0245, +0.0521], p = .151 |
-| | pooled IoU | +0.0138, p = .424 | +0.0140 [−0.0134, +0.0414], p = .424 |
-| `resnet6x4` − `smile` | small F1 | +0.0247, p = .176 | +0.0206 [−0.0232, +0.0644], p = .176 |
-| | pooled IoU | −0.0018, p = .970 | −0.0017 [−0.0205, +0.0171], p = .970 |
+| `raw6x4` − `random` | small F1 | +0.0166, p = .1514 | +0.0138 [−0.0245, +0.0521], p = .1514 |
+| | pooled IoU | +0.0138, p = .4238 | +0.0140 [−0.0134, +0.0414], p = .4238 |
+| `resnet6x4` − `smile` | small F1 | +0.0247, p = .1763 | +0.0206 [−0.0232, +0.0644], p = .1763 |
+| | pooled IoU | −0.0018, p = .9697 | −0.0017 [−0.0205, +0.0171], p = .9697 |
 
 ## 5. Limits
 
 * One budget (24 labels), one dataset, in-distribution, one training recipe, 80 small test images. The 12 label sets of an arm come from one pool and are not independent samples.
 * The label sets also differ in composition: `smile` holds 8.9 defects over 2,400 px, `resnet6x4` 4.9, `raw6x4` 4.2, `random` 2.8 (mean of 24).
 * `raw6x4` is the authors' published selection code with raw-pixel input on our pool, with shuffled rows. It is not a replication of their study (protocol, section 6).
+* **Known wrong masks among the labels.** 8 pool images have a mask that covers the scan area instead of the particle (found Dec 24). Two of them are in the new label sets: `raw6x4` seed 16
+  (image 1351, training) and seed 15 (1351, validation); `resnet6x4` seeds 13 and 19 (1348, validation) and seed 15 (1351, validation). `smile` has none, `random` one (seed 14, 2109, validation).
+  Validation images do not change the final-epoch weights, so only `raw6x4` seed 16 was trained with such a mask. It is also the lowest seed of that arm (small F1 0.7285).
+  The effect on the score was not measured, and one seed does not show a cause.
 * `raw6x4` − `smile` was not a planned contrast and is not tested.

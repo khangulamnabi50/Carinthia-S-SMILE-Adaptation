@@ -80,8 +80,8 @@ def pick(arm, x, seed, SMILE):
     perm = np.random.default_rng(seed).permutation(len(x))
     found = SMILE(n_clusters=N_CLUSTERS, k=PER_CLUSTER, random_state=seed).fit(embed(arm, x[perm], seed))
     out = [(int(perm[j]), int(c)) for c, js in sorted(found.items()) for j in js]
-    if len({j for j, _ in out}) != BUDGET:
-        raise RuntimeError(f"{arm} seed {seed}: {len(out)} images instead of {BUDGET}")
+    if len(out) != BUDGET or len({j for j, _ in out}) != BUDGET:
+        raise RuntimeError(f"{arm} seed {seed}: {len(out)} picks, {len({j for j, _ in out})} different images instead of {BUDGET}")
     return out
 
 
@@ -137,14 +137,24 @@ def images(args):
     same, why = hashlib.md5(X.tobytes()).hexdigest() == IMAGE_MD5, images_differ(X, np.load(PRINTS))
     print("images match the fingerprint of those the label sets were chosen from (tolerant):", why is None or why, "| identical in every pixel:", same)
     if why:
-        raise SystemExit("wrong images: train nothing, send this log to Claude")
+        raise SystemExit("wrong images: aborting training")
 
 
 # ---------------------------------------------------------------------------- label sets and jobs
+def read_csv(path):
+    with open(path, newline="") as fh:
+        return list(csv.DictReader(fh))
+
+
+def read_json(path):
+    with open(path) as fh:
+        return json.load(fh)
+
+
 def load_labelsets(path=LABELS):
     """-> {(arm, seed): (train ids, val ids)}"""
     out = {}
-    for r in csv.DictReader(open(path, newline="")):
+    for r in read_csv(path):
         d = out.setdefault((r["arm"], int(r["seed"])), dict(train=[], val=[]))[r["role"]]
         if int(r["order"]) != len(d):
             raise ValueError(f"{path}: rows of {r['arm']} seed {r['seed']} are out of order")
@@ -229,6 +239,16 @@ FIXED = dict(seed=42, nb_filters=32, patch_size=128, patches_per_image=200, fg_p
              max_val_samples=2048, use_best_checkpoint=False, dice_weight=0.0, amp=True)
 
 
+def unpack(b, sh):
+    """np.packbits output -> bool masks of shape sh = (images, height, width), or None if the size does not fit. Two layouts: one row of
+    bytes per image (axis=1, the predictions) and one flat array (axis=None, the ground truth)."""
+    n, h, w = map(int, sh)
+    if min(n, h, w) < 1 or b.shape not in ((n, (h * w + 7) // 8), ((n * h * w + 7) // 8,)):
+        return None
+    bits = np.unpackbits(b, axis=1)[:, :h * w] if b.ndim == 2 else np.unpackbits(b)[:n * h * w]
+    return bits.reshape(n, h, w).astype(bool)
+
+
 def problem(out_root, arm, seed, S, L, want):
     """-> (reason or None, rows) for one model. Scores are recomputed from the stored predictions."""
     from postproc_eval import remove_small
@@ -236,7 +256,7 @@ def problem(out_root, arm, seed, S, L, want):
     p, z = os.path.join(out_root, "per_image", name), os.path.join(out_root, "preds", name + ".npz")
     if not all(map(os.path.exists, (p + ".csv", p + ".json", z))):
         return "missing", None
-    P, J = list(csv.DictReader(open(p + ".csv", newline=""))), json.load(open(p + ".json"))
+    P, J = read_csv(p + ".csv"), read_json(p + ".json")
     test = sorted(i for i, r in S.items() if r["split"] == "test")
     if J["csv_md5"] != mv.file_md5(p + ".csv"):
         return "score file changed after it was written", None
@@ -251,14 +271,15 @@ def problem(out_root, arm, seed, S, L, want):
             packed, shape, ids, gt = Z["packed"], tuple(Z["shape"]), Z["ids"].tolist(), Z["gt"]
     except (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile, zlib.error) as e:
         return f"prediction file unreadable ({type(e).__name__})", None
-    if mv.pack_md5(packed) != J["pred_md5"] or ids != test or len(shape) != 3 or shape[0] != len(test) or packed.size != (int(np.prod(shape)) + 7) // 8:
+    if mv.pack_md5(packed) != J["pred_md5"] or ids != test or len(shape) != 3 or shape[0] != len(test):
         return "prediction file does not match", None
-    if gt.size != (len(test) * int(shape[1]) * min(int(shape[2]), mv.KEEP_W) + 7) // 8:
+    pred = unpack(packed, shape)
+    if pred is None:
+        return "prediction file does not match its shape", None
+    masks = unpack(gt, (len(test), shape[1], min(shape[2], mv.KEEP_W)))
+    if masks is None:
         return "stored ground truth has the wrong size", None
-
-    def unpack(b, sh):
-        return np.unpackbits(b, axis=None)[:int(np.prod(sh))].reshape(sh).astype(bool)
-    again = mv.score_rows(name, BUDGET, test, unpack(packed, shape), unpack(gt, (len(test), shape[1], min(shape[2], mv.KEEP_W))), remove_small)
+    again = mv.score_rows(name, BUDGET, test, pred, masks, remove_small)
     got = {int(x["id"]): x for x in P}
     if [int(x["id"]) for x in again] != test or any(float(got[x["id"]][c]) != float(x[c]) for x in again for c in x if c != "run"):
         return "scores do not come from the stored predictions", None
@@ -282,8 +303,8 @@ def check(args):
         else:
             M[(a, k)] = P
     full = sorted(want) == sorted(jobs(SEEDS)) and recipe(args) == REAL
-    json.dump(dict(all_valid=not bad, models_ok=len(M), models_expected=len(want), problems=bad, full_run=full),
-              open(os.path.join(out, "check.json"), "w"), indent=1)
+    with open(os.path.join(out, "check.json"), "w") as fh:
+        json.dump(dict(all_valid=not bad, models_ok=len(M), models_expected=len(want), problems=bad, full_run=full), fh, indent=1)
     print(f"{len(M)} of {len(want)} models valid", *bad, sep="\n  ")
     return M, S, L, full and not bad
 
@@ -292,14 +313,14 @@ def check(args):
 def reference(folder, arm, seed, S, old):
     """Per-image rows of a finished 24-label model of the new-split run, checked against the frozen split, the frozen label sets
     (`old`) and the recorded training settings of that run."""
-    P = list(csv.DictReader(open(os.path.join(folder, "eval", "per_image", f"{arm}_rs{seed}_r{ROUND:02d}.csv"), newline="")))
+    P = read_csv(os.path.join(folder, "eval", "per_image", f"{arm}_rs{seed}_r{ROUND:02d}.csv"))
     if not csv_valid(P, [i for i, r in S.items() if r["split"] == "test"], BUDGET) or any(
             int(x["gt_px"]) != S[int(x["id"])]["gt_px_crop"] for x in P):
         raise ValueError(f"{arm}_rs{seed}: wrong ids, budget or ground truth")
     if any(not 0 <= int(x[f"tp_a{a}"]) <= min(int(x[f"pred_px_a{a}"]), int(x["gt_px"])) for x in P for a in (0, 50)):
         raise ValueError(f"{arm}_rs{seed}: impossible pixel counts")
     name = f"{arm}_rs{seed}"
-    state, conf, hist = (json.load(open(os.path.join(folder, "runs", name, f + ".json"))) for f in ("state", "config", "history"))
+    state, conf, hist = (read_json(os.path.join(folder, "runs", name, f + ".json")) for f in ("state", "config", "history"))
     tr, va = mv.label_ids(old, arm, seed, BUDGET)
     if {x["run"] for x in P} != {name} or (state["train_ids"][:len(tr)], state["val_ids"][:len(va)]) != (list(tr), list(va)):
         raise ValueError(f"{name}: another run, or trained on other label ids")
@@ -358,6 +379,10 @@ def summary(M, S, L):
                 x = d[q]
                 T.append(f"| {mark(c)} | {q} | {x['mean']:+.4f} ± {x['sd']:.4f} | {x['t_ci95'][0]:+.4f} to {x['t_ci95'][1]:+.4f} | {x['wins']}/12 | "
                          + (f"{x['wilcoxon_p']:.4f} | {x['holm_p']:.4f} |" if q in TESTED else "not tested | |"))
+        if "grey" in v:
+            alone = holm([d["small_f1"]["wilcoxon_p"] for d in r["contrasts"].values()])
+            T += ["", "The Holm column counts six tests, as in the protocol: the three above and the three pooled-IoU tests, which this variant does not change. "
+                  "Holm over the three small-defect tests alone: " + ", ".join(f"{p:.4f}" for p in alone) + "."]
     old = mv.load_labelsets(mv.LABELS)
     sets = {**L, **{(s, k): mv.label_ids(old, s, k, BUDGET) for s in ("smile", "random") for k in SEEDS}}
     comp = {f"{m}_rs{k}": composition(sets[(m, k)][0] + sets[(m, k)][1], S) for m in arms for k in SEEDS}
@@ -380,7 +405,8 @@ def stats(args):
     M.update({(s, k): reference(args.newsplit, s, k, S, old) for s in ("smile", "random") for k in SEEDS})
     M[("old", ANCHOR_SEED)] = M[("random", ANCHOR_SEED)]
     res, md = summary(M, S, L)
-    json.dump(res, open(os.path.join(out, "stats.json"), "w"), indent=1)
+    with open(os.path.join(out, "stats.json"), "w") as fh:
+        json.dump(res, fh, indent=1)
     with open(os.path.join(out, "oneshot6x4_summary.md"), "w", encoding="utf-8") as fh:
         fh.write(md)
     print(md)
