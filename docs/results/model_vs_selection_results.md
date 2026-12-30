@@ -38,6 +38,7 @@ has the highest mean on both label sets (section 3).
 
 * **M2 is uncertain because the baseline deficit is uncertain.** The deficit could be near zero or as large as +0.0747 (for it, the paired-t interval includes 0 and the bootstrap interval does not).
   M2 itself is imprecise. This result does not separate "little deficit to shrink" from "too little precision to see it shrink".
+* **M2 is not the start × loss test.** M2 asks if the recipe shrinks the Random − SMILE-style deficit. Start × loss asks if the Dice gain depends on the encoder start. One is not shown, the other is; do not mix them.
 * **"The model matters more", descriptive only.** The protocol allows the phrase because the paired-t interval of model effect − selection effect lies above 0. It holds for small-defect F1, this
   untuned recipe and these label sets only. The selection effect is an average over four models; with the baseline model alone the deficit (+0.0352) is close to the model effect (+0.0391).
   It does not show that model choice matters more than image selection in general, and it must not be a title or main claim.
@@ -56,7 +57,7 @@ Exploratory, not in the protocol, no correction (numbers: `posthoc_checks.md`):
 * Dice term: +0.0499 [+0.0287, +0.0712] from a random start, +0.0123 [+0.0035, +0.0211] with the ImageNet start. Quote both numbers, because start and loss interact.
 * ImageNet start with BCE only: +0.0268 [−0.0000, +0.0536], 9/12 seeds; the lower end is just below 0.
 * ImageNet start with BCE + Dice: −0.0108 [−0.0224, +0.0008], 5/12 seeds. ImageNet + BCE + Dice did not score higher than random start + BCE + Dice. **So do not credit ImageNet with a gain on top of
-  Dice, and do not write that ImageNet has no effect.** Without seeds 11 and 18 (two models with many false defects, section 5) the difference is −0.0133 [−0.0270, +0.0005], so they do not explain it.
+  Dice, and do not write that ImageNet has no effect.** An independent ImageNet benefit on small defects cannot be concluded from these data. Without seeds 11 and 18 (two models with many false defects, section 5) the difference is −0.0133 [−0.0270, +0.0005], so they do not explain it.
 * Large defects, ImageNet start: +0.0082 [+0.0058, +0.0107] with BCE only and +0.0057 [+0.0042, +0.0071] with BCE + Dice, 12/12 seeds each.
 
 ## 4. Sensitivity
