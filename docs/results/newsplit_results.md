@@ -21,7 +21,7 @@ H1 to H3 were computed again from the per-model scores by a second script; all a
 
 Means, SMILE-style / Random: small F1 0.7888 / 0.8057, large F1 0.9325 / 0.9314, all-image F1 0.9242 / 0.9247.
 
-**Reading (protocol, section 7: not confirmed, mean below 0).** The small-defect deficit was **not shown**. This is not "no effect": the interval reaches −0.049, and the power for a true effect
+**Reading (protocol, section 7: not confirmed, mean below 0).** The small-defect deficit was **not shown**. This is not "no effect": the interval reaches −0.0488, and the power for a true effect
 half as large as on the old split was only 0.43. The old split had −0.121 ± 0.127 (10 seeds, 36 small test images). Pool, test images and seeds all changed, so the reason for the
 smaller difference is unknown.
 
@@ -37,7 +37,7 @@ smaller difference is unknown.
 * Without the 50 px filter the mean has the opposite sign. As the protocol requires, every statement on H1 is limited to the main scoring.
 * The .0461 of one half is one of four sensitivity checks, uncorrected and without a decision. It must not be quoted as a finding.
 
-**How fragile H2 is (exploratory, not in the protocol).**
+**How fragile H2 is (exploratory, not in the protocol; numbers: `posthoc_checks.md`).**
 
 * Leaving out one seed gives p from .003 to .054; it is .054 without seed 13, 18 or 21. Without the 50 px filter H2 is unchanged (+0.0175, p = .0269).
 * The gain sits in defect class 4 (63 of the 1,000 test images). Without them the difference is −0.0014 [−0.0158, +0.0130]; on them alone it is +0.0586 [+0.0106, +0.1067].
@@ -47,7 +47,8 @@ smaller difference is unknown.
 ## 4. Known wrong masks
 
 In 12 images the mask covers the square scan area instead of the particle: test 371, 454, 3006, 3264 (all large), pool 584, 1015, 1348, 1351, 2109, 2421, 2630, 2852. They were found
-after the run and stay in. They cannot affect H1. Without the 4 test images H2 is +0.0175, p = .0269.
+after the run and stay in. They cannot affect the H1 score, because none of the 4 test images has a small defect. Post hoc check: without the 4 test images H2 is +0.0175, p = .0269 (`posthoc_checks.md`; a
+separate computation that happens to round to the same value as the check without the 50 px filter).
 
 ## 5. Limits
 
@@ -62,5 +63,5 @@ after the run and stay in. They cannot affect H1. Without the 4 test images H2 i
 * **Image resizing.** The look-alike check that built the split (`make_newsplit.py`) resized with PIL `BILINEAR`; the training images use OpenCV `INTER_AREA`.
 * **Seeds are the unit.** The intervals show training and selection variation, not the choice of the 80 small test images.
 * **Shared test images.** The same 80 images serve the size-aware study and the model-or-selection study. No correction across studies was planned. A Holm correction over their five primary tests
-  (H1, P1, P2, M1, M2), computed afterwards as a sensitivity check, gives H1 p = .227; only M1 stays below .05 (.012).
+  (H1, P1, P2, M1, M2), computed post hoc as a sensitivity check (`posthoc_checks.md`), gives H1 p = .227; only M1 stays below .05 (.012).
 * One dataset, one U-Net, one training length, up to 100 labels, in-distribution: 85 % of the test images have a look-alike in the pool.

@@ -1,0 +1,42 @@
+# Post hoc checks (exploratory, written after the results were known; script: posthoc_checks.py)
+
+## New split: pooled IoU, area from 4 to 50 labels, SMILE-style - Random
+
+| check | mean ± SD | paired-t 95 % CI | seeds higher | p (uncorrected) |
+|---|---|---|---|---|
+| H2, main scoring | +0.0174 ± 0.0209 | [+0.0041, +0.0308] | 10/12 | two-sided p 0.0269 |
+| H2, no 50 px filter | +0.0175 ± 0.0211 | [+0.0041, +0.0309] | 10/12 | two-sided p 0.0269 |
+| H2, without the 4 wrong test masks | +0.0175 ± 0.0211 | [+0.0041, +0.0309] | 10/12 | two-sided p 0.0269 |
+| H2, without class 4 | -0.0014 ± 0.0227 | [-0.0158, +0.0130] | 6/12 | two-sided p 0.7910 |
+| H2, class 4 only | +0.0586 ± 0.0756 | [+0.0106, +0.1067] | 10/12 | two-sided p 0.0269 |
+
+The two variants that both round to +0.0175: H2, no 50 px filter: +0.017475; H2, without the 4 wrong test masks: +0.017511;
+
+H2, two-sided p without one seed: {10: 0.042, 11: 0.042, 12: 0.042, 13: 0.0537, 14: 0.042, 15: 0.0244, 16: 0.042, 17: 0.042, 18: 0.0537, 19: 0.0029, 20: 0.0322, 21: 0.0537}
+
+Class-4 test images: 63
+Class-4 images among the 100 labels, smile: mean 22.7
+Class-4 images among the 100 labels, random: mean 5.9
+
+## Model or selection: mean over 24, 50 and 100 labels
+
+| check | mean ± SD | paired-t 95 % CI | seeds higher | p (uncorrected) |
+|---|---|---|---|---|
+| small F1, Dice term, random start | +0.0499 ± 0.0334 | [+0.0287, +0.0712] | 11/12 | two-sided p 0.0010 |
+| small F1, Dice term, ImageNet start | +0.0123 ± 0.0138 | [+0.0035, +0.0211] | 9/12 | two-sided p 0.0122 |
+| small F1, ImageNet + Dice - random start + Dice | -0.0108 ± 0.0183 | [-0.0224, +0.0008] | 5/12 | two-sided p 0.1294 |
+| large F1, ImageNet + Dice - random start + Dice | +0.0057 ± 0.0023 | [+0.0042, +0.0071] | 12/12 | two-sided p 0.0005 |
+| small F1, baseline deficit (Random - SMILE-style) | +0.0352 ± 0.0622 | [-0.0044, +0.0747] | 9/12 | two-sided p 0.0640 |
+| small F1, baseline deficit, no 50 px filter | +0.0147 ± 0.0528 | [-0.0188, +0.0482] | 8/12 | two-sided p 0.4697 |
+
+M1, one-sided p without one seed: {10: 0.0049, 11: 0.0049, 12: 0.0015, 13: 0.0049, 14: 0.0049, 15: 0.0024, 16: 0.0049, 17: 0.0049, 18: 0.0049, 19: 0.0049, 20: 0.0049, 21: 0.0015}
+
+M2, one-sided p without one seed: {10: 0.0737, 11: 0.1826, 12: 0.0874, 13: 0.1826, 14: 0.1826, 15: 0.1392, 16: 0.1602, 17: 0.0337, 18: 0.1826, 19: 0.2065, 20: 0.103, 21: 0.1201}
+
+Models with false defects on more than one of the 49 empty images (model, labels, seed, budget, images): [('imagenet_dicebce', 'smile', 11, 50, 21), ('imagenet_dicebce', 'smile', 18, 50, 28)]
+
+## Holm correction over the five primary tests of three studies that share the 80 small test images
+
+One-sided p: {'H1': 0.1018, 'P1': 0.0386, 'P2': 0.0757, 'M1': 0.0024, 'M2': 0.1167} 
+
+Holm p: {'M1': 0.012, 'P1': 0.154, 'P2': 0.227, 'H1': 0.227, 'M2': 0.227}

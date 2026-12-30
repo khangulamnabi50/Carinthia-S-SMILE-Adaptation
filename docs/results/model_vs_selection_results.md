@@ -37,7 +37,7 @@ improved small-defect F1 over random start + BCE. A main effect of the ImageNet 
 | ImageNet, BCE | 0.8307 | 0.8090 |
 | ImageNet, BCE + Dice ("better model") | 0.8378 | 0.8265 |
 
-Exploratory, not in the protocol, no correction:
+Exploratory, not in the protocol, no correction (numbers: `posthoc_checks.md`):
 
 * Dice adds +0.0499 [+0.0287, +0.0712] from a random start and +0.0123 [+0.0035, +0.0211] with the ImageNet start. Quote both numbers.
 * ImageNet + Dice is not better than random start + Dice on small defects: −0.0108 [−0.0224, +0.0008]. **Do not credit ImageNet for the small-defect gain.**
@@ -51,7 +51,8 @@ Exploratory, not in the protocol, no correction:
 | without grey-mask images | +0.0400 [+0.0197, +0.0603], p = .0012 | +0.0204 [−0.0137, +0.0544], p = .1167 |
 | leaving out one seed (exploratory) | p at most .0049 | p from .034 (without seed 17) to .207 |
 
-p-values are one-sided and uncorrected. Without the 50 px filter the baseline deficit falls from +0.0352 to +0.0147.
+p-values are one-sided and uncorrected. Exploratory: without the 50 px filter the baseline deficit falls from +0.0352 to +0.0147 [−0.0188, +0.0482]. The last row and this
+value are in `posthoc_checks.md`.
 
 ## 5. Limits
 
@@ -60,11 +61,11 @@ p-values are one-sided and uncorrected. Without the 50 px filter the baseline de
 * **Seeds are the unit.** The intervals show variation between seeds on one fixed test set, not the choice of the 80 small test images.
 * **Three label budgets only** (24, 50, 100). The results must not be extended to much smaller or larger budgets.
 * **Shared weights.** The SMILE-style features and the ImageNet start of the encoder are the same ResNet18 weights. This may help or hurt these label sets, and M2 cannot separate it.
-* **Two failed models.** ImageNet + Dice on SMILE-style labels (seeds 11 and 18, 50 labels) marks false defects on 21 and 28 of the 49 empty images. They stay in and explain the empty-image F1 of 0.972 in that cell.
+* **Two failed models.** ImageNet + Dice on SMILE-style labels (seeds 11 and 18, 50 labels) marks false defects on 21 and 28 of the 49 empty images. They stay in and explain the empty-image F1 of 0.9722 in that cell.
 * **Validation labels.** 24 labels are 18 training + 6 validation images, 50 are 39 + 11, 100 are 77 + 23. The validation loss is only logged.
 * **Steps per epoch grow with the labels** (112, 243, 256 at 24, 50, 100), so trends over budgets mix labels and training length.
 * **One untuned recipe.** Nothing was tuned per cell; the numbers are not the best each model could reach.
-* **Shared test images.** The same 80 small test images serve H1 (`newsplit_results.md`) and the size-aware study. A Holm correction over the five primary tests, computed afterwards as a sensitivity
-  check, gives M1 p = .012 and M2 p = .227.
+* **Shared test images.** The same 80 small test images serve H1 (`newsplit_results.md`) and the size-aware study. A Holm correction over the five primary tests, computed post hoc as a sensitivity
+  check (`posthoc_checks.md`), gives M1 p = .012 and M2 p = .227.
 * The network (ResNet18 U-Net) differs from the AtomAI U-Net of the other studies, so scores must not be compared across them.
 * One dataset, in-distribution, 12 seeds. The masks were made with SAM2 and checked by experts.
