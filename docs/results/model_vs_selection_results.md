@@ -9,6 +9,7 @@ Runs Dec 23-25 2026, commit `cf5de41`, label sets from commit `8983b31`, Kaggle 
 288 of 288 models are valid: 4 models × 2 label sources × 3 budgets (24, 50, 100) × 12 seeds (10-21). No loss was NaN. M1 and M2 were computed again by a second script; both agree to
 four decimals. The new-split results of the older AtomAI U-Net were known before part 2 (seeds 20-21) was trained (protocol, amendment 2).
 Part 1 (240 models) was checked for validity only; nothing was compared until all 288 models were complete. All models ran on one Kaggle account, not the one of new-split seeds 10-19 (amendment 2).
+The training logs show single-model test scores.
 
 ## 2. Pre-registered result (small-defect F1, mean over 24, 50 and 100 labels, 12 paired seeds)
 
@@ -74,14 +75,25 @@ Without the 50 px filter the estimate of the baseline deficit is +0.0147 [−0.0
 
 * **M1 compares two whole recipes.** It changes the encoder start and the loss together, so it does not separate them. The secondary tests do: the Dice main effect is shown, the ImageNet main effect is not.
 * **M2 is inconclusive, not negative.** It is a difference of differences with 12 seeds, and the protocol calls a missing result weak evidence. It does not show that the recipe cannot shrink the deficit.
-* **Seeds are the unit.** The intervals show variation between seeds on one fixed test set, not the choice of the 80 small test images.
+* **Seeds are the unit.** The intervals show variation between seeds on one fixed test set, not the choice of the 80 small test images
+  or of the split. All seeds share one split and the fixed label sets.
+* **Not independent of the other studies.** Split, seeds and label sets come from the new-split run, and the size-aware study uses the same split. The limits of that split hold here too: 85 % of the test images
+  have a look-alike in the pool, and repeats that are rotated, rescaled or taken with very different contrast are not detected. A paper must cite the other studies and not present shared results as new.
+* **Fixed label sets.** They were chosen from frozen ImageNet ResNet18 features without feedback from any model here. M2 therefore does not test model-feedback active learning.
+* **Known wrong masks stay in.** 4 test images (371, 454, 3006, 3264, all large) enter large-defect F1, all-image F1 and pooled IoU, but not small-defect F1, so not the scoring of M1 and M2. 8 pool images
+  (`newsplit_results.md`, section 4) can be in a label set and affect any cell; that effect was not measured.
 * **Three label budgets only** (24, 50, 100). The results must not be extended to much smaller or larger budgets.
 * **Shared weights.** The SMILE-style features and the ImageNet start of the encoder are the same ResNet18 weights. This may help or hurt these label sets, and M2 cannot separate it.
 * **Two models with many false defects** (valid runs, finite loss). ImageNet + Dice on SMILE-style labels (seeds 11 and 18, 50 labels) marks false defects on 21 and 28 of the 49 empty images. They stay in and explain the empty-image F1 of 0.9722 in that cell.
-* **Validation labels.** 24 labels are 18 training + 6 validation images, 50 are 39 + 11, 100 are 77 + 23. The validation loss is only logged.
+  Without these two seeds M1 is +0.0355 [+0.0082, +0.0627] and M2 is +0.0152 [−0.0303, +0.0606] (exploratory, `posthoc_checks.md`), so neither reading changes.
+* **Validation labels.** 24 labels are 18 training + 6 validation images, 50 are 39 + 11, 100 are 77 + 23. The validation loss is only logged;
+  final-epoch weights are scored and there is no early stopping.
 * **Steps per epoch grow with the labels** (112, 243, 256 at 24, 50, 100; batches of 32, at most 8,192 crops per epoch in `bench.py`), so trends over budgets mix labels and training length.
-* **One untuned recipe.** Nothing was tuned per cell; the numbers are not the best each model could reach.
+* **One untuned recipe.** One encoder size (ResNet18, 14.3 M parameters), 24 epochs, Adam 1e-3 × 0.1 at epochs 8 and 16 for pretrained and random weights alike, Dice weight 1 per patch. Nothing was tuned per cell;
+  the numbers are not the best each model could reach.
+* **Carried-over scoring.** The 300 px limit and the 50 px filter come from the old split (`newsplit_results.md`, section 5). The checks without the filter and without grey-mask images cover M1 and M2, not the
+  secondary tests; apart from the baseline deficit, the exploratory contrasts were not checked that way either.
 * **Shared test images.** The same 80 small test images serve H1 (`newsplit_results.md`) and the size-aware study. A Holm correction over the five primary tests, computed post hoc as a sensitivity
   check (`posthoc_checks.md`), gives M1 p = .012 and M2 p = .227; the raw p of all five are in `newsplit_results.md`, section 5.
 * The network (ResNet18 U-Net) differs from the AtomAI U-Net of the other studies, so scores must not be compared across them.
-* One dataset, in-distribution, 12 seeds. The masks were made with SAM2 and checked by experts.
+* One dataset, in-distribution, 12 seeds. The masks were made with SAM2 and checked by experts, so SAM-based models were left out on purpose; mask errors remain (wrong masks above, grey pixels in section 4).

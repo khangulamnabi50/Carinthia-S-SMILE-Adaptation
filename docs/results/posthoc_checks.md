@@ -34,6 +34,8 @@ Class-4 images among the first 50 / 100 labels, random: mean 3.2 / 5.9
 | small F1, ImageNet + Dice - random start + Dice | -0.0108 ± 0.0183 | [-0.0224, +0.0008] | 5/12 | two-sided p 0.1294 |
 | small F1, ImageNet - random start, BCE only | +0.0268 ± 0.0422 | [-0.0000, +0.0536] | 9/12 | two-sided p 0.0640 |
 | small F1, ImageNet + Dice - random start + Dice, without seeds 11 and 18 | -0.0133 ± 0.0192 | [-0.0270, +0.0005] | 3/10 | two-sided p 0.0488 |
+| M1, without seeds 11 and 18 | +0.0355 ± 0.0381 | [+0.0082, +0.0627] | 8/10 | two-sided p 0.0195 |
+| M2, without seeds 11 and 18 | +0.0152 ± 0.0635 | [-0.0303, +0.0606] | 6/10 | two-sided p 0.5566 |
 | large F1, ImageNet - random start, BCE only | +0.0082 ± 0.0038 | [+0.0058, +0.0107] | 12/12 | two-sided p 0.0005 |
 | large F1, ImageNet + Dice - random start + Dice | +0.0057 ± 0.0023 | [+0.0042, +0.0071] | 12/12 | two-sided p 0.0005 |
 | small F1, baseline deficit (Random - SMILE-style) | +0.0352 ± 0.0622 | [-0.0044, +0.0747] | 9/12 | two-sided p 0.0640 |

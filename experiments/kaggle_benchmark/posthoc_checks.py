@@ -138,6 +138,8 @@ def mvs(path):
     line("small F1, ImageNet - random start, BCE only", cell("imagenet_bce") - cell("scratch_bce"))
     keep = [i for i, s in enumerate(SEEDS) if s not in (11, 18)]
     line("small F1, ImageNet + Dice - random start + Dice, without seeds 11 and 18", (cell("imagenet_dicebce") - cell("scratch_dicebce"))[keep])
+    line("M1, without seeds 11 and 18", (cell("imagenet_dicebce") - cell("scratch_bce"))[keep])
+    line("M2, without seeds 11 and 18", (gap("scratch_bce") - gap("imagenet_dicebce"))[keep])
     line("large F1, ImageNet - random start, BCE only", cell("imagenet_bce", "large") - cell("scratch_bce", "large"))
     line("large F1, ImageNet + Dice - random start + Dice", cell("imagenet_dicebce", "large") - cell("scratch_dicebce", "large"))
     line("small F1, baseline deficit (Random - SMILE-style)", gap("scratch_bce"))

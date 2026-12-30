@@ -22,11 +22,12 @@ H1 to H3 were computed again from the per-model scores by a second script; all a
 
 Means, SMILE-style / Random: small F1 0.7888 / 0.8057, large F1 0.9325 / 0.9314, all-image F1 0.9242 / 0.9247.
 Descriptive, no test: on small defects SMILE-style has lower recall (0.7923 / 0.8444) and higher precision (0.8660 / 0.8133), and leaves more small images without a prediction (5.2 % / 2.6 %).
-It had labelled fewer small images (2.7 / 3.8 of 50, 4.83 / 7.25 of 100). One of the 132 Random models collapsed, no SMILE-style model did.
+It had labelled fewer small images (2.7 / 3.8 of 50, 4.83 / 7.25 of 100). One of the 132 Random models collapsed (seed 21, 40 labels: no prediction on 47 of the 80 small images) and stays in, as the protocol requires;
+no SMILE-style model did.
 
 **Reading (protocol, section 7: not confirmed, mean below 0).** Under the main scoring (50 px filter), the small-defect deficit was **not shown**; without the filter the mean
 has the opposite sign (section 3). This is not "no effect": the interval reaches −0.0488. The planned power, simulated with normal differences, was 0.90 for the old effect, 0.72 for three quarters
-of it and 0.43 for half of it. The old split had −0.121 ± 0.127 (10 seeds, 36 small test images). Pool, test images and seeds all changed, so the reason for the
+of it and 0.43 for half of it; the old differences were skewed by two seeds (−0.41, −0.29), which that model only approximates. The old split had −0.121 ± 0.127 (10 seeds, 36 small test images). Pool, test images and seeds all changed, so the reason for the
 smaller difference is unknown.
 
 ## 3. Sensitivity
@@ -62,14 +63,22 @@ after the run and stay in. The two groups act differently.
 * **Not the authors' SMILE.** We use ImageNet ResNet18 features, PCA to 50 dimensions, t-SNE and a silhouette-chosen number of clusters, again at every step of at most 4 images. The authors used
   raw pixels without PCA (their email) and 6 clusters × 4 images. Do not write "SMILE reproduced" or "SMILE fails".
 * **Not active learning with model feedback.** The features are frozen and selection never uses the trained segmentation model. The run evaluates iterative image selection.
+  The features come from natural images and may miss cues that are specific to wafer defects.
+* **Whether, not why.** The run tests if a difference exists. Label counts are correlational.
 * **H2 may come from one defect class.** The pooled-IoU gain appears concentrated in class 4 (section 3, exploratory), so it must not be read as a gain across classes.
 * **Wrong masks remain** in the data, 4 test and 8 pool images (section 4). H2 and H3 barely change without the 4 test images; the effect of the 8 pool images on selection and training was not measured.
 * **Steps are not always 4 images.** Before budgets 30, 40, 50, 75 and 100 the last step takes 1 or 2.
-* **Validation labels.** 24 labels are 18 training + 6 validation images, 50 are 39 + 11, 100 are 77 + 23. The validation loss is only logged. All arms have the same counts.
+* **Validation labels.** Part of each budget never updates the weights. Training + validation images at 4 to 100 labels: 3+1, 6+2, 9+3, 12+4, 15+5, 18+6, 23+7, 31+9, 39+11, 58+17, 77+23. All arms have the same counts.
+* **One fixed training recipe.** 24 epochs, 128 px patches, learning rate 1e-3 × 0.1 at epochs 8 and 16, final-epoch weights, no early stopping. The validation loss is only logged. Nothing was tuned for this split.
+* **Carried-over scoring.** The 300 px limit for "small" was chosen after looking at seeds 5-9 of the old split, and the 50 px filter was tuned on 500 old development images (now in the pool). Columns 254-255 are
+  kept in training and removed in scoring. Every non-zero mask pixel counts as a defect, which enlarges some masks (section 3).
+* **Mask quality.** The masks were made with SAM2 and checked by experts. The 12 wrong masks and the 20 small test masks enlarged by grey pixels show that errors remain.
 * **Repeats that the split check cannot see.** Images that are rotated, rescaled or taken with very different contrast are not covered by the check, so such repeats across pool and test cannot be ruled out.
 * **Image resizing.** The look-alike check that built the split (`make_newsplit.py`) resized with PIL `BILINEAR`; the training images use OpenCV `INTER_AREA`.
-* **Seeds are the unit.** The intervals show training and selection variation, not the choice of the 80 small test images.
+* **Seeds are the unit.** The intervals show training and selection variation. All seeds share one split, so the intervals leave out the choice of the split and of the 80 small test images.
+* **The test set is no longer unseen.** No model was scored on it before this run, though some of its images were labelled training images in earlier runs. Ideas that come from these results need new test data.
 * **Shared test images.** The same 80 images serve the size-aware study and the model-or-selection study. No correction across studies was planned. A Holm correction over their five primary tests
   (H1, P1, P2, M1, M2), computed post hoc as a sensitivity check (`posthoc_checks.md`), gives H1 p = .227; only M1 stays below .05 (.012).
   Raw one-sided p: H1 .1018, P1 .0386, P2 .0757, M1 .0024, M2 .1167. P1 and P2 come from the size-aware study, whose results are reported separately.
-* One dataset, one U-Net, one training length, up to 100 labels, in-distribution: 85 % of the test images have a look-alike in the pool.
+* One dataset, one U-Net, one training length, up to 100 labels, in-distribution: 85 % of the test images have a look-alike in the pool
+  (correlation above 0.8 and mask IoU above 0.3).
