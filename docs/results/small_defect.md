@@ -90,12 +90,12 @@ Reading: on average the deficit is a **recall / miss** problem; mean precision i
   2 of the 36 small test images have GT < 50 px (17 and 46 px), so a correct prediction there is removed by
   construction. A = 50 was tuned on the dev set for overall F1, not for small defects: a limitation to state.
 - **Over-segmentation failure (smile_rs3).** Small-image pixel precision 0.45 / 0.21 / 0.19 / 0.56 at 30 / 40 / 50 / 75
-  labels with recall 0.92-0.96 (e.g. 15,541 FP px vs 4,302 GT px at 40). FPs are spread over many images (largest
+  labels with recall 0.92 / 0.96 / 0.96 / 0.89 (e.g. 15,541 FP px vs 4,302 GT px at 40). FPs are spread over many images (largest
   single image 1,114 px). Zero FP on empty images at 30-75; at 100 labels 1,441 FP px on 13/24 empty images. Random rs3
-  precision 0.85-0.94 at the same budgets. So SMILE shows two failure modes: missed small defects (several seeds)
+  precision 0.84-0.94 at the same budgets. So SMILE shows two failure modes: missed small defects (several seeds)
   and, in one seed, bloated small-defect masks.
-- **Per test image** (mean over 110 models per arm, ign|50): id 2465 (17 px) F1 0 for both (no model predicts it even
-  at ign|0: 108/110 Random, 107/110 SMILE zero px); id 4564 (56 px) Random 0.616 vs SMILE 0.328 (zero px: 31 vs 58
+- **Per test image** (mean over 110 models per arm, ign|50): id 2465 (17 px) F1 0 for both (no model hits a
+  correct pixel, even at ign|0; 108/110 Random and 107/110 SMILE models predict zero px); id 4564 (56 px) Random 0.616 vs SMILE 0.328 (zero px: 31 vs 58
   models; at ign|0 0 vs 9, so 49 SMILE and 31 Random cases are filter removals).
 - Not used as evidence: dropping seeds 1 and 6 (8/8 negative, p = 0.0078) is an outcome-based exclusion; per
   (seed, budget) pair counts and Spearman correlations pooled over budgets treat dependent models as independent.
