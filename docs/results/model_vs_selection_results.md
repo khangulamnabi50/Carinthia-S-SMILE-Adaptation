@@ -17,15 +17,16 @@ four decimals. The new-split results of the older AtomAI U-Net were known before
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **M1** | ImageNet + BCE + Dice − random start + BCE | +0.0391 ± 0.0359 [+0.0163, +0.0619] | 10/12 | .0049 (one-sided) | **confirmed** |
 | **M2** | the deficit (Random − SMILE-style) is smaller with the better model | +0.0239 ± 0.0611 [−0.0149, +0.0627] | 8/12 | .1167 (one-sided) | not shown |
-| Secondary | ImageNet start, main effect | +0.0080 ± 0.0257 [−0.0083, +0.0243] | 8/12 | .3394 | not shown |
-| Secondary | Dice term, main effect | +0.0311 ± 0.0160 [+0.0210, +0.0413] | 11/12 | .0029 | higher |
-| Secondary | start × loss | −0.0376 ± 0.0400 [−0.0630, −0.0122] | 3/12 | .0420 | shown, close to .05 |
+| Secondary | ImageNet start, main effect | +0.0080 ± 0.0257 [−0.0083, +0.0243] | 8/12 | .3394 (two-sided) | not shown |
+| Secondary | Dice term, main effect | +0.0311 ± 0.0160 [+0.0210, +0.0413] | 11/12 | .0029 (two-sided) | higher |
+| Secondary | start × loss | −0.0376 ± 0.0400 [−0.0630, −0.0122] | 3/12 | .0420 (two-sided) | shown, close to .05 |
 
-**Reading (protocol, section 6: M1 yes, M2 no).** The better model helps small defects; that it shrinks the deficit is not shown.
+**Reading (protocol, section 6: M1 yes, M2 no).** The better model helps small defects; that it shrinks the deficit is not shown. "Better model" is the protocol's name for one recipe: ImageNet + BCE + Dice
+improved small-defect F1 over random start + BCE. A main effect of the ImageNet start was not shown.
 
 * **M2 had little to shrink.** With the baseline model the deficit itself is +0.0352 [−0.0044, +0.0747].
 * **Descriptive only:** model effect − selection effect is +0.0213 [+0.0085, +0.0342]. The protocol then allows "the model matters more", marked as descriptive. It holds for these
-  models and label sets only, compares with a deficit that was not confirmed, and must not be a title or main claim.
+  models and label sets only, does not show that model choice matters more than image selection in general, compares with a deficit that was not confirmed, and must not be a title or main claim.
 
 ## 3. Where the gain comes from
 
@@ -54,6 +55,10 @@ p-values are one-sided and uncorrected. Without the 50 px filter the baseline de
 
 ## 5. Limits
 
+* **M1 compares two whole recipes.** It changes the encoder start and the loss together, so it does not separate them. The secondary tests do: Dice is shown, the ImageNet start is not.
+* **M2 is inconclusive, not negative.** It is a difference of differences with 12 seeds, and the protocol calls a missing result weak evidence. It does not show that the recipe cannot shrink the deficit.
+* **Seeds are the unit.** The intervals show variation between seeds on one fixed test set, not the choice of the 80 small test images.
+* **Three label budgets only** (24, 50, 100). The results must not be extended to much smaller or larger budgets.
 * **Shared weights.** The SMILE-style features and the ImageNet start of the encoder are the same ResNet18 weights. This may help or hurt these label sets, and M2 cannot separate it.
 * **Two failed models.** ImageNet + Dice on SMILE-style labels (seeds 11 and 18, 50 labels) marks false defects on 21 and 28 of the 49 empty images. They stay in and explain the empty-image F1 of 0.972 in that cell.
 * **Validation labels.** 24 labels are 18 training + 6 validation images, 50 are 39 + 11, 100 are 77 + 23. The validation loss is only logged.

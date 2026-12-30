@@ -16,7 +16,7 @@ H1 to H3 were computed again from the per-model scores by a second script; all a
 | | SMILE-style − Random | Mean ± SD [95 % paired-t CI] | Seeds higher | p | Decision |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **H1 (primary)** | small-defect F1, mean over 11 budgets | −0.0169 ± 0.0502 [−0.0488, +0.0150] | 3/12 | .1018 (one-sided) | **not confirmed** |
-| H2 | pooled IoU, normalised area from 4 to 50 labels | +0.0174 ± 0.0209 [+0.0041, +0.0308] | 10/12 | .0269 (Holm) | SMILE-style higher |
+| H2 | pooled IoU, normalised area from 4 to 50 labels | +0.0174 ± 0.0209 [+0.0041, +0.0308] | 10/12 | .0269 (two-sided, Holm) | SMILE-style higher in pooled IoU |
 | H3 | large-defect F1, mean over 11 budgets, TOST ±0.01 | +0.0010 ± 0.0077 [−0.0039, +0.0059] | 8/12 | .0020 (Holm) | equivalent |
 
 Means, SMILE-style / Random: small F1 0.7888 / 0.8057, large F1 0.9325 / 0.9314, all-image F1 0.9242 / 0.9247.
@@ -53,8 +53,12 @@ after the run and stay in. They cannot affect H1. Without the 4 test images H2 i
 
 * **Not the authors' SMILE.** We use ImageNet ResNet18 features, PCA to 50 dimensions, t-SNE and a silhouette-chosen number of clusters, again at every step of at most 4 images. The authors used
   raw pixels without PCA (their email) and 6 clusters × 4 images. Do not write "SMILE reproduced" or "SMILE fails".
+* **Not active learning with model feedback.** The features are frozen and selection never uses the trained segmentation model. The run evaluates iterative image selection.
+* **H2 comes from one defect class.** The pooled-IoU gain sits in class 4 (section 3), so it is no evidence of a gain across classes.
+* **Wrong masks remain** in the data, 4 test and 8 pool images (section 4). H2 does not depend on the 4 test images; the effect of the 8 pool images on selection and training was not measured.
 * **Steps are not always 4 images.** Before budgets 30, 40, 50, 75 and 100 the last step takes 1 or 2.
 * **Validation labels.** 24 labels are 18 training + 6 validation images, 50 are 39 + 11, 100 are 77 + 23. The validation loss is only logged. All arms have the same counts.
+* **Repeats that the split check cannot see.** Images that are rotated, rescaled or taken with very different contrast are not covered by the check, so such repeats across pool and test cannot be ruled out.
 * **Image resizing.** The look-alike check that built the split (`make_newsplit.py`) resized with PIL `BILINEAR`; the training images use OpenCV `INTER_AREA`.
 * **Seeds are the unit.** The intervals show training and selection variation, not the choice of the 80 small test images.
 * **Shared test images.** The same 80 images serve the size-aware study and the model-or-selection study. No correction across studies was planned. A Holm correction over their five primary tests
