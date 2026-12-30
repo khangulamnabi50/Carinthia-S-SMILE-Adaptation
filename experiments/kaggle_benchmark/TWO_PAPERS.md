@@ -9,7 +9,7 @@
 | Time on T4 x2 | about 19 h of session time on both GPUs, 2 sessions (15.9 h training at 53 min per run, plus evaluation, selection and scoring as in the new-split sessions) | not measured; rough guess 18-21 h, 2 sessions. The smoke test only checks that it runs |
 
 Both notebooks run on the Kaggle account of Anurag's brother, who runs them himself (Paper 1: protocol, amendment 1).
-Exception: part 2 of Paper 1 is planned on a second brother's account, run by him (protocol, amendment 2; steps below).
+Exception: part 2 of Paper 1 ran on a second brother's account, run by him (done Dec 26; protocol, amendment 2; the steps used are below).
 Never run two sessions of the same notebook at once, and never the same part on two accounts.
 
 ## Order
