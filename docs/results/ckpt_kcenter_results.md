@@ -21,6 +21,8 @@ Each cell: mean ± SD, interval, seeds above 0.
   reversal rule of the protocol (section 6, rule 2) does not apply.
 * This is not evidence that the weights do not matter. The interval for small defects reaches +0.028, as large as the difference itself.
 * The IoU interval with last-epoch weights only just excludes 0 (+0.0002). It is not a tested result.
+* Not tested (not planned in the protocol): in all-image F1 the change is +0.004 [+0.001, +0.007], 10/12 seeds. SMILE-style − Random moves from −0.003 [−0.007, +0.002]
+  to +0.002 [−0.004, +0.007]; both intervals include 0.
 
 ## 2. Each method: best-validation minus last-epoch weights (no test)
 
@@ -30,8 +32,12 @@ Each cell: mean ± SD, interval, seeds above 0.
 | SMILE-style | +0.007 [−0.009, +0.023] | −0.002 [−0.006, +0.001] |
 | K-Center | +0.050 [+0.026, +0.073] | −0.004 [−0.007, −0.001] |
 
-Untested description: this run does not show the pattern "best-validation weights degrade every strategy" (first README version). The small-defect intervals of
-Random and SMILE-style include 0, and the only large gain is that of K-Center, which is one nearly fixed label set (section 4).
+Untested description of the pattern "best-validation weights degrade every strategy" (first README version):
+
+* **Small-defect F1: the pattern is not there.** The intervals of Random and SMILE-style include 0, and the only large change is a gain of K-Center, which is one
+  nearly fixed label set (section 4).
+* **Pooled IoU and large-defect F1: the means of all three methods are lower** with best-validation weights, by at most 0.009 (IoU: table above; large-defect F1: Random
+  −0.0055, SMILE-style −0.0021, K-Center −0.0016). For IoU the intervals of Random and K-Center exclude 0, that of SMILE-style does not.
 
 ## 3. Large-validation diagnostic (300 extra images, outside the label budget, no test)
 

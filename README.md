@@ -82,7 +82,7 @@ Using saved checkpoints (`unet_round00.pth`–`unet_round02.pth`) and round sele
 
 ## Complete Ablation Study: Best-Validation Checkpoint (`study_v2_bestckpt/random500`, 36/36 Rounds Complete)
 
-Evaluating `use_best_checkpoint=True` (`patience=99`, identical 24-epoch schedule) across all **3 strategies × 3 seeds (`rs0`, `rs1`, `rs2`)** confirms that restoring single-epoch best validation weights on tiny validation splits (`4–10` images) **degrades performance across every strategy** compared to `study_v1`:
+Evaluating `use_best_checkpoint=True` (`patience=99`, identical 24-epoch schedule) across all **3 strategies × 3 seeds (`rs0`, `rs1`, `rs2`)** gives lower curve means than `study_v1` for all three strategies (3 seeds, validation splits of `4–10` images). This does **not** isolate the checkpoint rule as the cause; see the correction below the table:
 
 | Strategy | Budget | `study_v2` F1 (Mean ± SD) | `study_v1` F1 | F1 Delta (`v2−v1`) | `study_v2` IoU (Mean ± SD) | `study_v1` IoU |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -102,7 +102,8 @@ Evaluating `use_best_checkpoint=True` (`patience=99`, identical 24-epoch schedul
 > **Correction (Dec 27 2026):** this table does not isolate the checkpoint rule. After 20 labels, SMILE and K-Center also chose other images in `study_v2`. The K-Center
 > rows of both studies come from a restarted variant, not from standard K-Center. See `KNOWN_ISSUES.md`, points 8 and 9 of section 2, and
 > `docs/results/ckpt_kcenter_protocol.md`. **New run (Dec 29 2026, 108 models, 12 seeds):** a change of SMILE-style minus Random with the choice of weights was not
-> shown, and this run did not show the pattern that best-validation weights degrade every strategy (no test). See `docs/results/ckpt_kcenter_results.md`.
+> shown. For small-defect F1 the pattern "best-validation weights are worse for every strategy" is not there; for pooled IoU the means of all three methods are lower
+> with best-validation weights, by at most `0.009` (no test). See `docs/results/ckpt_kcenter_results.md`.
 
 ### Curve-Wide Ablation Verdict (`study_v2_bestckpt` vs. `study_v1`)
 
@@ -112,7 +113,7 @@ Evaluating `use_best_checkpoint=True` (`patience=99`, identical 24-epoch schedul
 | **SMILE** | `0.9043` | **`0.9163`** | `-0.0119` | `0.8613` | `0.8907` | `8/12` | `7.0` |
 | **K-Center** | `0.8492` | `0.8866` | `-0.0374` | `0.8165` | `0.8748` | `3/12` | `9.0` |
 
-- **Premature checkpointing (`15/36` rounds = `41.7%` at `ep ≤ 8`):** Restoring noisy early-epoch weights hurts SMILE (`8/12` rounds `≤ ep 8`, including all 3 seeds at 50 labels: `ep 2, 7, 7`) far more than Random (`4/12` rounds `≤ ep 8`, median `ep 11.0`), flipping the 50-label leader from SMILE (`0.9440` in `v1`) to Random (`0.9269` vs. `0.9058` in `v2`).
+- **Premature checkpointing (`15/36` rounds = `41.7%` at `ep ≤ 8`):** Early epochs were chosen more often for SMILE (`8/12` rounds `≤ ep 8`, including all 3 seeds at 50 labels: `ep 2, 7, 7`) than for Random (`4/12` rounds `≤ ep 8`, median `ep 11.0`), and the 50-label leader changed from SMILE (`0.9440` in `v1`) to Random (`0.9269` vs. `0.9058` in `v2`). The SMILE label sets also differ between the two studies, so the cause is open.
 - **Catastrophic collapse risk:** In `kcenter_rs2` Round 2 (`val = 8` images), restoring `best val 0.0929 @ ep 8` caused a severe false-positive collapse (`Precision 0.268`, `Recall 0.954`, `Defect-F1 0.5027`, `IoU 0.265`), though Round 3 recovered to `0.8635` F1 (`0.877` IoU).
 
 ---
@@ -130,5 +131,5 @@ Evaluating `use_best_checkpoint=True` (`patience=99`, identical 24-epoch schedul
 
 ## Claim Boundaries (Aligned with Report 1, Table B.1)
 
-- **Supported:** Stage A coreset export & integrity checks; reproducible Stage B Carinthia-S pipeline; K-Center consistently below Random; SMILE highest observed means at 40 & 50 labels under final-epoch training (`study_v1`); simulated model-assisted edits `< 1.0` in 8/9 cases; tiny-validation checkpoint instability proven across all 36 rounds of `study_v2_bestckpt`.
+- **Supported:** Stage A coreset export & integrity checks; reproducible Stage B Carinthia-S pipeline; the restarted K-Center variant had lower means than Random at all four budgets (3 seeds; not standard K-Center, see `KNOWN_ISSUES.md`); SMILE highest observed means at 40 & 50 labels under final-epoch training (`study_v1`); simulated model-assisted edits `< 1.0` in 8/9 cases; early best-validation epochs (`ep ≤ 8`) observed in `15/36` rounds of `study_v2_bestckpt`.
 - **Not Claimed:** Universal superiority of SMILE over Random; statistical significance from 3 seeds; direct equivalence with the paper's 65% wall-clock time saving; external/out-of-distribution generalisation; completed live CVAT human-in-the-loop workflow.

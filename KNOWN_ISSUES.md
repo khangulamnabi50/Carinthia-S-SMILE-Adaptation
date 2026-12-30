@@ -31,7 +31,7 @@
    - Across rounds and seeds, silhouette-selected `k` ranged from `2` to `10` (e.g., `study_v1`: `rs0 [2,5,10,6]`, `rs1 [2,4,3,3]`, `rs2 [2,8,9,4]`; `study_v2`: `rs1 [2,4,4,8]`, `rs2 [2,9,10,3]`). When `k=10` for a 10-image batch, each cluster receives a quota of 1.
 4. **Best-Validation Checkpoint Instability on Tiny Splits (`study_v2_bestckpt`, 36/36 Complete):**
    - `study_v1` used `use_best_checkpoint=False` (final epoch 24 weights).
-   - Completing all 36 rounds of `study_v2_bestckpt` confirmed that single-epoch best-val checkpointing on `4–10` validation images degrades curve-wide performance across **all three strategies** (Random `-0.0086` F1, SMILE `-0.0119` F1, K-Center `-0.0374` F1).
+   - Completing all 36 rounds of `study_v2_bestckpt` gave lower curve means than `study_v1` for all three strategies (Random `-0.0086` F1, SMILE `-0.0119` F1, K-Center `-0.0374` F1; 3 seeds, `4–10` validation images). This does not show that the weights are the cause; see point 9.
    - Premature checkpointing (`ep ≤ 8`, prior to LR decay) occurred in `15/36` rounds (`41.7%`), hitting SMILE hardest (`8/12` rounds, median `ep 7.0`; 50-label F1 dropped from `0.9440` to `0.9058`), whereas Random remained most resilient (`4/12` rounds `≤ ep 8`, median `ep 11.0`; 50-label F1 `0.9269`).
    - In `kcenter_rs2` Round 2 (`val = 8` images), restoring `best val 0.0929 @ ep 8` caused a severe false-positive collapse (`Precision 0.268`, `Recall 0.954`, `Defect-F1 0.5027`, `IoU 0.265`), though Round 3 recovered (`0.8635` F1, `0.877` IoU @ `ep 9`).
 5. **Class Imbalance & Empty Masks:**
