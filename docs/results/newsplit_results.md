@@ -56,7 +56,8 @@ after the run and stay in. The two groups act differently.
 
 * **Test images.** None of the 4 has a small defect, so they do not enter the H1 score. They do enter H2 and H3. Post hoc, without them H2 is +0.0175, p = .0269, and H3 is +0.0012 [−0.0039, +0.0062]
   (`posthoc_checks.md`; the H2 value is a separate computation that happens to round to the same number as the check without the 50 px filter).
-* **Pool images.** The 8 could be selected for training or validation and could so affect H1, H2 and H3. This effect was not measured.
+* **Pool images.** The 8 could be selected and so affect H1, H2 and H3. They were labelled only 3 times in the 24 label sets of 100 images, all in Random sets (two training images, seeds 14 and 21, and one validation image, seed 14) and never in a SMILE-style set (`posthoc_checks.md`).
+  The effect on the scores was not measured. All 8 were also among the pool images that the selection clusters.
 
 ## 5. Limits
 

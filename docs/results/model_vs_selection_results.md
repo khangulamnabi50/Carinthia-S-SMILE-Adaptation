@@ -81,7 +81,8 @@ Without the 50 px filter the estimate of the baseline deficit is +0.0147 [−0.0
   have a look-alike in the pool, and repeats that are rotated, rescaled or taken with very different contrast are not detected. A paper must cite the other studies and not present shared results as new.
 * **Fixed label sets.** They were chosen from frozen ImageNet ResNet18 features without feedback from any model here. M2 therefore does not test model-feedback active learning.
 * **Known wrong masks stay in.** 4 test images (371, 454, 3006, 3264, all large) enter large-defect F1, all-image F1 and pooled IoU, but not small-defect F1, so not the scoring of M1 and M2. 8 pool images
-  (`newsplit_results.md`, section 4) can be in a label set and affect any cell; that effect was not measured.
+  (`newsplit_results.md`, section 4) were labelled only 3 times in the 24 label sets of 100 images, all in Random sets (two training images, seeds 14 and 21, and one validation image, seed 14) and never in a SMILE-style set (`posthoc_checks.md`);
+  their effect on the scores was not measured.
 * **Three label budgets only** (24, 50, 100). The results must not be extended to much smaller or larger budgets.
 * **Shared weights.** The SMILE-style features and the ImageNet start of the encoder are the same ResNet18 weights. This may help or hurt these label sets, and M2 cannot separate it.
 * **Two models with many false defects** (valid runs, finite loss). ImageNet + Dice on SMILE-style labels (seeds 11 and 18, 50 labels) marks false defects on 21 and 28 of the 49 empty images. They stay in and explain the empty-image F1 of 0.9722 in that cell.

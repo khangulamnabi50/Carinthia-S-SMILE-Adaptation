@@ -22,6 +22,7 @@ from newsplit_stats import compare, wilcoxon_p  # noqa: E402
 
 SEEDS = range(10, 22)
 IOU_BUDGETS = [4, 8, 12, 16, 20, 24, 30, 40, 50]
+WRONG_POOL = [584, 1015, 1348, 1351, 2109, 2421, 2630, 2852]
 WRONG = [371, 454, 3006, 3264]                    # test images whose mask covers the scan square
 MODELS = ("scratch_bce", "scratch_dicebce", "imagenet_bce", "imagenet_dicebce")
 
@@ -158,6 +159,12 @@ def main():
         cls = {int(r["id"]): int(r["label"]) for r in csv.DictReader(f)}
     print("# Post hoc checks (exploratory, written after the results were known; script: posthoc_checks.py)")
     newsplit(args.newsplit, cls)
+    with open(os.path.join(HERE, "..", "..", "docs", "results", "model_vs_selection", "labelsets.csv"), encoding="utf-8") as f:
+        hit = [r for r in csv.DictReader(f) if int(r["id"]) in WRONG_POOL]
+    print("\nThe 8 wrong pool masks in the 24 label sets of 100 images (labelsets.csv; both studies use these sets):\n")
+    for src in ("smile", "random"):
+        h = [f"seed {r['seed']} image {r['id']} ({r['role']}, position {int(r['order']) + 1})" for r in hit if r["source"] == src]
+        print(f"* {src}: {len(h)}" + (": " + "; ".join(h) if h else ""))
     mvs(args.mvs)
     st = {k: json.loads(zipfile.ZipFile(getattr(args, k)).read("stats/stats.json")) for k in ("newsplit", "mvs", "sizeaware")}
     p = {"H1": st["newsplit"]["H1"]["p_one_sided"]}

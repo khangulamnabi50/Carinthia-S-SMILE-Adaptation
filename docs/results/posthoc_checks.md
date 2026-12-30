@@ -25,6 +25,11 @@ Class-4 test images: 63
 Class-4 images among the first 50 / 100 labels, smile: mean 11.2 / 22.7
 Class-4 images among the first 50 / 100 labels, random: mean 3.2 / 5.9
 
+The 8 wrong pool masks in the 24 label sets of 100 images (labelsets.csv; both studies use these sets):
+
+* smile: 0
+* random: 3: seed 14 image 584 (train, position 25); seed 14 image 2109 (val, position 4); seed 21 image 2852 (train, position 34)
+
 ## Model or selection: mean over 24, 50 and 100 labels
 
 | check | mean ± SD | paired-t 95 % CI | seeds higher | p (uncorrected) |
