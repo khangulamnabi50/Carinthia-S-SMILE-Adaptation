@@ -70,7 +70,8 @@ Protocol `docs/results/fullsup_newsplit_protocol.md`, notebook `notebooks/kaggle
 Protocol `docs/results/oneshot6x4_protocol.md`, notebook `notebooks/kaggle_oneshot6x4.ipynb`. 25 models, one session.
 
 * Input: only the dataset, no older notebook output.
-* Time: about 1.5 h on T4 x2 (estimate: 246 s per model at 24 labels, 13 models on one GPU, plus setup; not measured). Start with at least 2.5 h of
+* **Done Dec 27 2026** (25 of 25 models valid): `docs/results/oneshot6x4_results.md`.
+* Time: 0.92 h on T4 x2 (measured; the estimate before the run was 1.5 h). Start with at least 2.5 h of
   quota left. There is no resume: a broken session is run again.
 * Steps 1-5 above. `SMOKE = True` is already set; send its log before the real run. The real run ends with `DONE`: send `oneshot6x4_results.zip`.
 * The log shows no test score. The comparison is computed afterwards:
