@@ -102,7 +102,8 @@ Evaluating `use_best_checkpoint=True` (`patience=99`, identical 24-epoch schedul
 > **Correction (Dec 27 2026):** this table does not isolate the checkpoint rule. After 20 labels, SMILE and K-Center also chose other images in `study_v2`. The K-Center
 > rows of both studies come from a restarted variant, not from standard K-Center. See `KNOWN_ISSUES.md`, points 8 and 9 of section 2, and
 > `docs/results/ckpt_kcenter_protocol.md`. **New run (Dec 29 2026, 108 models, 12 seeds):** a change of SMILE-style minus Random with the choice of weights was not
-> shown. For small-defect F1 the pattern "best-validation weights are worse for every strategy" is not there; for pooled IoU the means of all three methods are lower
+> shown. Without the 50 px filter the mean small-defect difference changes its sign (`-0.0137` to `+0.0002`, both intervals include 0).
+> For small-defect F1 the pattern "best-validation weights are worse for every strategy" is not there; for pooled IoU the means of all three methods are lower
 > with best-validation weights, by at most `0.009` (no test). See `docs/results/ckpt_kcenter_results.md`.
 
 ### Curve-Wide Ablation Verdict (`study_v2_bestckpt` vs. `study_v1`)

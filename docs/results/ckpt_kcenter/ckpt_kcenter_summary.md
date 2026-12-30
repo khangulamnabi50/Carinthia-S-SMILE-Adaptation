@@ -139,31 +139,43 @@ Two K-Center label sets share 19.9 of 24 and 85.0 of 100 images on average (Rand
 
 ## Sensitivity: ign|0 (no 50 px filter)
 
-| change (best - last) of SMILE-style - Random | mean ± SD | 95 % CI | seeds > 0 | p |
-|---|---|---|---|---|
-| small_f1 | +0.0139 ± 0.0189 | +0.0019 to +0.0259 | 9/12 | 0.0342 |
-| iou | +0.0066 ± 0.0138 | -0.0022 to +0.0154 | 8/12 | 0.1763 |
+| quantity | SMILE-style - Random | mean ± SD | 95 % CI | seeds > 0 | p | p (Holm, 2 tests) |
+|---|---|---|---|---|---|---|
+| small_f1 | last epoch | -0.0137 ± 0.0387 | -0.0383 to +0.0109 | 4/12 | | |
+| small_f1 | best validation | +0.0002 ± 0.0309 | -0.0195 to +0.0198 | 6/12 | | |
+| small_f1 | change (best - last) | +0.0139 ± 0.0189 | +0.0019 to +0.0259 | 9/12 | 0.0342 | 0.0684 |
+| iou | last epoch | +0.0136 ± 0.0210 | +0.0002 to +0.0269 | 10/12 | | |
+| iou | best validation | +0.0202 ± 0.0240 | +0.0049 to +0.0354 | 9/12 | | |
+| iou | change (best - last) | +0.0066 ± 0.0138 | -0.0022 to +0.0154 | 8/12 | 0.1763 | 0.1763 |
+
+Direction or clarity of SMILE-style - Random differs between the two weights: small_f1.
 
 ## Sensitivity: without the 4 known wrong masks
 
-| change (best - last) of SMILE-style - Random | mean ± SD | 95 % CI | seeds > 0 | p |
-|---|---|---|---|---|
-| small_f1 | +0.0143 ± 0.0221 | +0.0003 to +0.0284 | 8/12 | 0.0425 |
-| iou | +0.0066 ± 0.0138 | -0.0021 to +0.0154 | 8/12 | 0.1763 |
+| quantity | SMILE-style - Random | mean ± SD | 95 % CI | seeds > 0 | p | p (Holm, 2 tests) |
+|---|---|---|---|---|---|---|
+| small_f1 | last epoch | -0.0268 ± 0.0446 | -0.0551 to +0.0015 | 4/12 | | |
+| small_f1 | best validation | -0.0125 ± 0.0400 | -0.0379 to +0.0130 | 5/12 | | |
+| small_f1 | change (best - last) | +0.0143 ± 0.0221 | +0.0003 to +0.0284 | 8/12 | 0.0425 | 0.0850 |
+| iou | last epoch | +0.0136 ± 0.0211 | +0.0002 to +0.0270 | 10/12 | | |
+| iou | best validation | +0.0202 ± 0.0239 | +0.0050 to +0.0354 | 9/12 | | |
+| iou | change (best - last) | +0.0066 ± 0.0138 | -0.0021 to +0.0154 | 8/12 | 0.1763 | 0.1763 |
+
+Direction or clarity of SMILE-style - Random differs between the two weights: none.
 
 ## Labelled images
 
 | labels | method | small defect | empty | over 2400 px |
 |---|---|---|---|---|
-| 24 | random | 1.5 | 1.4 | 2.8 |
-| 24 | smile | 1.7 | 0.6 | 8.9 |
-| 24 | kcenter | 0.2 | 0.0 | 21.2 |
-| 50 | random | 3.8 | 2.5 | 5.6 |
-| 50 | smile | 2.7 | 2.2 | 18.8 |
-| 50 | kcenter | 0.2 | 0.0 | 45.2 |
-| 100 | random | 7.2 | 4.9 | 13.1 |
-| 100 | smile | 4.8 | 4.5 | 36.4 |
-| 100 | kcenter | 0.5 | 0.0 | 88.3 |
+| 24 | random | 1.50 | 1.42 | 2.75 |
+| 24 | smile | 1.67 | 0.58 | 8.92 |
+| 24 | kcenter | 0.17 | 0.00 | 21.25 |
+| 50 | random | 3.83 | 2.50 | 5.58 |
+| 50 | smile | 2.67 | 2.17 | 18.83 |
+| 50 | kcenter | 0.17 | 0.00 | 45.17 |
+| 100 | random | 7.25 | 4.92 | 13.08 |
+| 100 | smile | 4.83 | 4.50 | 36.42 |
+| 100 | kcenter | 0.50 | 0.00 | 88.33 |
 
 ## Last-epoch weights against the finished run (72 models)
 

@@ -69,8 +69,18 @@ def jobs(seeds, budgets):
     return [(s, k, b) for k in seeds for b in budgets for s in SOURCES]        # the models that are compared run back to back
 
 
+def read_csv(path):
+    with open(path, newline="") as fh:
+        return list(csv.DictReader(fh))
+
+
+def read_json(path):
+    with open(path) as fh:
+        return json.load(fh)
+
+
 def load_large_val():
-    return [int(r["id"]) for r in csv.DictReader(open(LARGE_VAL, newline=""))]
+    return [int(r["id"]) for r in read_csv(LARGE_VAL)]
 
 
 def ints(text):
@@ -146,7 +156,7 @@ def image_md5(X):
 def images(args):
     X = np.load(os.path.join(args.data, "images_u8.npy"), mmap_mode="r")
     if image_md5(X) != IMAGE_MD5:
-        raise SystemExit("the images are not those the K-Center label sets were chosen from: stop and tell Claude in the thread")
+        raise SystemExit("wrong images (not those the K-Center label sets were chosen from): aborting")
     print(f"images OK: {len(X)}, identical in every pixel")
 
 
@@ -236,6 +246,18 @@ def best_epoch_of(losses, tol=1e-4):
     return ep
 
 
+def unpack(b, sh):
+    """np.packbits output -> bool masks of shape sh = (images, height, width), or None if the size does not fit. Two layouts: one row of
+    bytes per image (axis=1, the predictions) and one flat array (axis=None, the ground truth)."""
+    if len(sh) != 3 or min(sh) < 1:
+        return None
+    n, h, w = map(int, sh)
+    if b.shape not in ((n, (h * w + 7) // 8), ((n * h * w + 7) // 8,)):
+        return None
+    bits = np.unpackbits(b, axis=1)[:, :h * w] if b.ndim == 2 else np.unpackbits(b)[:n * h * w]
+    return bits.reshape(n, h, w).astype(bool)
+
+
 def problem(root, source, seed, b, S, L, want):
     """-> (reason or None, {weights: rows}) of one training. Every score is computed again from the stored predictions."""
     from postproc_eval import remove_small
@@ -246,10 +268,10 @@ def problem(root, source, seed, b, S, L, want):
         return "missing", None
     test = sorted(i for i, r in S.items() if r["split"] == "test")
     try:
-        J = json.load(open(p + ".json"))
+        J = read_json(p + ".json")
         with np.load(z) as Z:
             packed, shape, ids, gt = {w: Z[w] for w in WEIGHTS}, tuple(map(int, Z["shape"])), Z["ids"].tolist(), Z["gt"]
-        P = {w: list(csv.DictReader(open(f"{p}_{w}.csv", newline=""))) for w in WEIGHTS}
+        P = {w: read_csv(f"{p}_{w}.csv") for w in WEIGHTS}
         if (J["source"], J["seed"], J["budget"]) != (source, seed, b):
             return "the record belongs to another model", None
         if (J["train_ids"], J["val_ids"]) != tuple(map(list, mv.label_ids(L, source, seed, b))):
@@ -262,10 +284,9 @@ def problem(root, source, seed, b, S, L, want):
             return "NaN or infinite loss", None
         if (J["best_epoch"], J["large_epoch"]) != (best_epoch_of([v for _, v in J["loss_curve"]]), best_epoch_of(J["large_curve"])):
             return "a stored best epoch does not follow from the loss curve", None
-        n_gt = len(test) * shape[1] * min(shape[2], mv.KEEP_W)
-        if ids != test or shape[0] != len(test) or gt.size != (n_gt + 7) // 8:
+        g = unpack(gt, (len(test), shape[1], min(shape[2], mv.KEEP_W))) if len(shape) == 3 else None
+        if g is None or ids != test or shape[0] != len(test):
             return "prediction file does not match the test images", None
-        g = np.unpackbits(gt)[:n_gt].reshape(len(test), shape[1], -1).astype(bool)
         if g.sum((1, 2)).tolist() != [S[i]["gt_px_crop"] for i in test]:
             return "stored ground truth differs from the split file", None
         for w in WEIGHTS:
@@ -273,7 +294,9 @@ def problem(root, source, seed, b, S, L, want):
                 return f"score or prediction file of the {w} weights changed after it was written", None
             if not csv_valid(P[w], test, b) or {x["run"] for x in P[w]} != {name}:
                 return f"wrong ids, budget or name in the scores of the {w} weights", None
-            pred = np.unpackbits(packed[w], axis=1)[:, :shape[1] * shape[2]].reshape(shape).astype(bool)
+            pred = unpack(packed[w], shape)
+            if pred is None:
+                return f"stored predictions of the {w} weights do not have the stated shape", None
             again = mv.score_rows(name, b, test, pred, g, remove_small)
             if any(float(x[c]) != float(y[c]) for x, y in zip(P[w], again) for c in y if c != "run"):
                 return f"scores of the {w} weights do not come from the stored predictions", None
@@ -299,7 +322,7 @@ def finished(root, source, seed, b, S, L, want):
 
 def bad_weights(root, name):
     """The stored weights must be the ones that were scored. `check` does not need them: the results zip has no weights."""
-    want = json.load(open(os.path.join(root, "per_image", name + ".json")))["ckpt_md5"]
+    want = read_json(os.path.join(root, "per_image", name + ".json"))["ckpt_md5"]
     for w in WEIGHTS:
         f = os.path.join(root, "ckpt", f"{name}_{w}.pth")
         if not os.path.exists(f) or mv.file_md5(f) != want[w]:
@@ -324,8 +347,9 @@ def check(args):
         else:
             M[(s, k, b)] = P
     full = sorted(want) == sorted(jobs(SEEDS, BUDGETS)) and recipe(args) == REAL
-    json.dump(dict(models_ok=len(M), models_expected=len(want), missing=missing, problems=bad, full_run=full,
-                   complete_and_valid=not bad and not missing), open(cj, "w"), indent=1)
+    with open(cj, "w") as fh:
+        json.dump(dict(models_ok=len(M), models_expected=len(want), missing=missing, problems=bad, full_run=full,
+                       complete_and_valid=not bad and not missing), fh, indent=1)
     print(f"{len(M)} of {len(want)} models valid, {len(missing)} not trained yet", *bad, sep="\n  ")
     return M, S, L, full and not bad and not missing
 
@@ -419,7 +443,7 @@ def epochs(out_root):
     out = {}
     for s in SOURCES:
         for b in BUDGETS:
-            J = [json.load(open(os.path.join(out_root, "per_image", key(s, k, b) + ".json"))) for k in SEEDS]
+            J = [read_json(os.path.join(out_root, "per_image", key(s, k, b) + ".json")) for k in SEEDS]
             e = np.array([[j["best_epoch"], j["large_epoch"]] for j in J])
             out[f"{s} {b}"] = dict(best=e[:, 0].tolist(), large=e[:, 1].tolist(), mean_distance=float(np.abs(e[:, 0] - e[:, 1]).mean()))
     return out
@@ -432,9 +456,12 @@ def reproduction(M, S, folder):
         for k in SEEDS:
             for b in BUDGETS:
                 p = os.path.join(folder, "eval", "per_image", f"{s}_rs{k}_r{ALL_BUDGETS.index(b):02d}.csv")
-                old = list(csv.DictReader(open(p, newline="")))
+                old = read_csv(p)
                 if not csv_valid(old, test, b) or {x["run"] for x in old} != {f"{s}_rs{k}"}:
                     raise ValueError(f"{p}: wrong ids, budget or run")
+                if any(int(x["gt_px"]) != S[int(x["id"])]["gt_px_crop"] for x in old) or any(
+                        not 0 <= int(x[f"tp_a{m}"]) <= min(int(x[f"pred_px_a{m}"]), int(x["gt_px"])) for x in old for m in (0, 50)):
+                    raise ValueError(f"{p}: other ground truth or impossible pixel counts")
                 new, ref = M[(s, k, b)]["last"], {int(x["id"]): x for x in old}
                 a, c = ns.model_quantities(new, S, 50), ns.model_quantities(old, S, 50)
                 out.append(dict(model=key(s, k, b), identical_images=sum(all(int(x[f]) == int(ref[int(x["id"])][f]) for f in PX) for x in new),
@@ -480,10 +507,15 @@ def report(res, repro, ov, comp, ep):
     T += ["", "## Means over seeds and budgets", "", "| method | weights | " + " | ".join(SHOWN) + " |", "|" + "---|" * (2 + len(SHOWN))]
     T += [f"| {s} | {w} | " + " | ".join(f"{d[q][0]:.4f} ± {d[q][1]:.4f}" for q in SHOWN) + " |" for s, x in A["means"].items() for w, d in x.items()]
     for v in list(res)[1:]:
-        T += ["", f"## Sensitivity: {v}", "", f"| change (best - last) of SMILE-style - Random | {H} | p |", "|" + "---|" * 5]
-        T += [f"| {q} | {r(res[v]['change'][q]['mean'])} | {res[v]['change'][q]['mean']['wilcoxon_p']:.4f} |" for q in TESTED]
+        T += ["", f"## Sensitivity: {v}", "", f"| quantity | SMILE-style - Random | {H} | p | p (Holm, 2 tests) |", "|" + "---|" * 7]
+        for q in TESTED:
+            d, c = res[v]["smile_minus_random"][q], res[v]["change"][q]
+            T += [f"| {q} | {t} | {r(d[w]['mean'])} | | |" for t, w in (("last epoch", "last"), ("best validation", "best"))]
+            T.append(f"| {q} | change (best - last) | {r(c['mean'])} | {c['mean']['wilcoxon_p']:.4f} | {c['holm_p']:.4f} |")
+        differs = [q for q in TESTED if res[v]["conclusion_differs"][q]]
+        T += ["", "Direction or clarity of SMILE-style - Random differs between the two weights: " + (", ".join(differs) or "none") + "."]
     T += ["", "## Labelled images", "", "| labels | method | small defect | empty | over 2400 px |", "|" + "---|" * 5]
-    T += [f"| {b} | {s} | {d['small']:.1f} | {d['empty']:.1f} | {d['over2400']:.1f} |" for b, x in comp.items() for s, d in x.items()]
+    T += [f"| {b} | {s} | {d['small']:.2f} | {d['empty']:.2f} | {d['over2400']:.2f} |" for b, x in comp.items() for s, d in x.items()]
     n = np.array([x["identical_images"] for x in repro])
     big = [x["model"] for x in repro if abs(x["small_f1"]) > DRIFT or abs(x["iou"]) > DRIFT]
     T += ["", "## Last-epoch weights against the finished run (72 models)", "",
@@ -506,7 +538,8 @@ def stats(args):
     ov, comp = {str(b): overlap(L, b) for b in BUDGETS}, {str(b): composition(L, S, b) for b in BUDGETS}
     ep = epochs(args.out_root)
     md = report(res, repro, ov, comp, ep)
-    json.dump(dict(variants=res, epochs=ep, reproduction=repro, overlap=ov, composition=comp), open(os.path.join(out, "stats.json"), "w"), indent=1)
+    with open(os.path.join(out, "stats.json"), "w") as fh:
+        json.dump(dict(variants=res, epochs=ep, reproduction=repro, overlap=ov, composition=comp), fh, indent=1)
     with open(os.path.join(out, "ckpt_kcenter_summary.md"), "w", encoding="utf-8") as fh:
         fh.write(md)
     print(md)

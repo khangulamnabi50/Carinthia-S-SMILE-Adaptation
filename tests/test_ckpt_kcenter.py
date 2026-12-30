@@ -169,6 +169,39 @@ def test_check_refuses_changed_records(tiny, trained, tmp_path):
     assert why() == "missing"
 
 
+def test_unpack_both_layouts_and_sizes():
+    m = np.random.default_rng(0).random((4, 5, 7)) > .5                     # 35 pixels per image: not a multiple of 8
+    rows, flat = np.packbits(m.reshape(4, -1), axis=1), np.packbits(m)
+    assert rows.size != flat.size and (ck.unpack(rows, m.shape) == m).all() and (ck.unpack(flat, m.shape) == m).all()
+    extra = np.concatenate([rows, np.zeros((4, 1), np.uint8)], axis=1)
+    assert ck.unpack(extra, m.shape) is None and ck.unpack(rows[:, :-1], m.shape) is None and ck.unpack(flat[:-1], m.shape) is None
+    for shape in ((0, 5, 7), (4, 0, 7), (4, 5, 0), (4, -5, -7), (4, 35)):
+        assert ck.unpack(rows, shape) is None and ck.unpack(np.empty((4, 0), np.uint8), shape) is None
+
+
+def test_check_refuses_predictions_of_another_shape(tiny, trained, tmp_path):
+    """The checksums are written again, so only the shape check can find these."""
+    S, L = ns.load_split(tiny / "split.csv"), ck.load_labels()
+    want = dict(arch="builtin", epochs=3, lr_decay="1", patches_per_epoch=96)
+    out = tmp_path / "o"
+    shutil.copytree(trained, out)
+    z, p = out / "preds" / "smile_rs10_b024.npz", out / "per_image" / "smile_rs10_b024.json"
+    with np.load(z) as Z:
+        D = dict(Z)
+    J = json.loads(p.read_text())
+
+    def why(**kw):
+        E = dict(D, **kw)
+        np.savez(z, **E)
+        p.write_text(json.dumps(dict(J, pred_md5={w: mv.pack_md5(E[w]) for w in ck.WEIGHTS})))
+        return ck.problem(str(out), "smile", 10, 24, S, L, want)[0]
+    n, h, w = map(int, D["shape"])
+    assert why() is None
+    assert "stated shape" in why(best=np.concatenate([D["best"], np.zeros((n, 1), np.uint8)], axis=1))
+    for shape in ([n, 0, w], [n, h, 0], [n, h * w], [0, h, w]):
+        assert "does not match the test images" in why(shape=np.array(shape))
+
+
 def test_best_out_changes_nothing_and_is_the_best_epoch(tiny):
     """last weights = a training without best_out; best weights = a training with use_best_checkpoint; the extra validation set
     changes neither, and with the patches of the small set it chooses the same epoch."""
@@ -236,12 +269,13 @@ def test_analysis_finds_a_reversal_and_leaves_no_change_alone():
 def test_summary_end_to_end(tmp_path):
     S, L = ns.load_split(ns.SPLIT), ck.load_labels()
     R = {k: fake(S, (.7 + k / 1000, .9)) for k in ck.SEEDS}
+    other = fake(S, (.8, .9))                                                                       # small F1 about 0.06 higher than seed 10
     M = {(s, k, b): {w: R[k] for w in ck.WEIGHTS} for s, k, b in ck.jobs(ck.SEEDS, ck.BUDGETS)}
     d = tmp_path / "eval" / "per_image"; d.mkdir(parents=True)
     for s in ("smile", "random"):
         for k in ck.SEEDS:
             for b, r in ((24, "05"), (50, "08"), (100, "10")):
-                P = [dict(run=f"{s}_rs{k}", budget=b, **x) for x in (R[k] if (s, k, b) != ("smile", 10, 24) else R[21])]
+                P = [dict(run=f"{s}_rs{k}", budget=b, **x) for x in (R[k] if (s, k, b) != ("smile", 10, 24) else other)]
                 with open(d / f"{s}_rs{k}_r{r}.csv", "w", newline="") as fh:
                     w = csv.DictWriter(fh, fieldnames=list(P[0])); w.writeheader(); w.writerows(P)
     repro = ck.reproduction(M, S, str(tmp_path))
@@ -249,8 +283,25 @@ def test_summary_end_to_end(tmp_path):
     res = {"ign|50 (main)": ck.analyse(M, S), "ign|0 (no 50 px filter)": ck.analyse(M, S, a=0)}
     md = ck.report(res, repro, {str(b): ck.overlap(L, b) for b in ck.BUDGETS}, {str(b): ck.composition(L, S, b) for b in ck.BUDGETS},
                    {"random 24": dict(best=[3, 5], large=[4, 9], mean_distance=2.5)})
-    assert "smile_rs10_b024" not in md or "Models off" in md
+    assert "Models off by more than 0.01: smile_rs10_b024." in md
+    assert "| small_f1 | best validation |" in md and "differs between the two weights: none." in md
     for block in md.split("\n\n"):                                                                  # every table has equal columns
         t = [x.count("|") for x in block.split("\n") if x.startswith("|")]
         assert len(set(t)) <= 1, block[:300]
     assert "share 19.9 of 24 and 85.0 of 100" in md
+    res["ign|0 (no 50 px filter)"]["conclusion_differs"]["small_f1"] = True
+    assert "differs between the two weights: small_f1." in ck.report(res, repro, {str(b): ck.overlap(L, b) for b in ck.BUDGETS}, {}, {})
+    # a finished score file with an impossible count is refused
+    f = d / "smile_rs10_r05.csv"
+    P = list(csv.DictReader(open(f, newline=""))); P[0]["tp_a50"] = int(P[0]["gt_px"]) + 1
+    with open(f, "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(P[0])); w.writeheader(); w.writerows(P)
+    with pytest.raises(ValueError, match="impossible"):
+        ck.reproduction(M, S, str(tmp_path))
+
+
+def test_kcenter_batch_of_zero_is_empty():
+    x = np.random.default_rng(0).normal(size=(6, 3))
+    for b in (0, -1):
+        for lab in (None, x[:2]):
+            assert len(sc.run_kcenter_greedy(x, b, 0, lab)[0]) == 0

@@ -300,6 +300,8 @@ def run_kcenter_greedy(features: np.ndarray, batch: int, seed: int = 0,
     the K-Center results of Report 1 come from that restarted variant (KNOWN_ISSUES.md)."""
     n = len(features)
     _check_features(features)
+    if batch <= 0:
+        return np.empty(0, dtype=np.int64), {}
     if batch >= n:
         return np.arange(n), {}
     lab = np.empty((0, features.shape[1])) if labeled_features is None else np.asarray(labeled_features)
