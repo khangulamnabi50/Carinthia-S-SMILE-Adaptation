@@ -132,6 +132,10 @@ Each outcome is reported. H2 and H3 are reported whatever H1 shows.
 
 ## 9. Amendment log
 
+**Late entry (execution, Dec 24 2026; recorded Jan 1 2027, after the results were known).** Session 2 (seeds 20 and 21, 44 of the 264 models) ran on another Kaggle account than session 1 (seeds 10-19),
+with the same code commit `99c3fa6` and the same GPU type. Split, seeds, training, scoring, hypotheses and thresholds are unchanged. Seen before session 2: no comparison, because `newsplit_stats.py` computes none
+before all 264 models are complete. Session 1's log showed single-model test scores (section 5); whether anyone read them is not recorded. Should have been logged on Dec 24.
+
 | Date | Change | Results seen? |
 | :--- | :--- | :--- |
 | 2026-12-22 | Protocol frozen | no (no model trained on this split) |

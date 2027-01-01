@@ -6,7 +6,8 @@ all numbers: `newsplit/stats.json` (both written by the frozen `newsplit_stats.p
 ## 1. Validity
 
 264 of 264 models are valid: 2 arms, 12 new seeds (10-21), 11 budgets. Package versions as in V1. Session 2 (seeds 20 and 21) ran on another Kaggle account
-with the same code commit. This belongs in the protocol's amendment log and is still missing there; it is recorded in `model_vs_selection_protocol.md`, amendment 2. Session 1's log showed
+with the same code commit. The protocol's amendment log
+(section 9) has this as a late entry, written after the results were known; `model_vs_selection_protocol.md`, amendment 2, recorded it on Dec 25. Session 1's log showed
 single-model scores, as the protocol says; no comparison was computed before all 264 models were complete. Both arms of a seed always ran in the same session.
 H1 to H3 were computed again from the per-model scores by a second script; all agree to four decimals.
 
