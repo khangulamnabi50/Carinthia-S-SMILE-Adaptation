@@ -1,13 +1,14 @@
 # Size-aware selection on the new split: results
 
 Runs Dec 24-26 2026, commit `cf5de41`, Kaggle T4 x2, two parts (10.31 h and 7.16 h). Protocol, frozen before the run: `sizeaware_protocol.md`. All tables:
-`sizeaware/sizeaware_summary.md`, all numbers: `sizeaware/stats.json`. The results of `smile` and `random` on this split were known before the new arms were trained (amendment 1).
+`sizeaware/sizeaware_summary.md`, the numbers of the pre-registered analysis: `sizeaware/stats.json`, the exploratory ones: `sizeaware/posthoc.md` (written by
+`experiments/kaggle_benchmark/sizeaware_posthoc.py`). The results of `smile` and `random` on this split were known before the new arms were trained (amendment 1).
 
 ## 1. Validity
 
 396 of 396 new models and 264 of 264 reused models are valid. Package versions as in the new-split run.
-Part 2 (all of `entropy`, the rest of `sizequota`) ran on another Kaggle account. At 4 labels `entropy` and `random` share label set and training seed, and all 12 pairs of checkpoints
-are bit-identical (md5) although they were trained on different accounts.
+Part 2 (all of `entropy`, the rest of `sizequota`) ran on a third Kaggle account. At 4 labels `entropy` and `random` share label set and training seed, and all 12 pairs of checkpoints
+are bit-identical (md5). Every pair crosses accounts: all `entropy` models come from the third account, the reused `random` models from the first (seeds 10-19) and the second (seeds 20-21).
 
 ## 2. Pre-registered result (small-defect F1, mean over 11 budgets, 12 paired seeds)
 
