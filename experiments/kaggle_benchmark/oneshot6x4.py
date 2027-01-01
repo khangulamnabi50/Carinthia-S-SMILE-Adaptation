@@ -234,6 +234,7 @@ def recipe(args):
 
 
 IMAGE = (256, 256)            # height, width of every Carinthia-S image
+GT_MD5 = "aea2d2ccf1ea0ce13555717f9087ae91"            # packed test masks, columns 0-253; rebuilt from the masks of Zenodo 16895427
 REAL = dict(arch="atomai", epochs=24, lr_decay="8,16", patches_per_epoch=8192)
 # the other training settings: al_pipeline.Config defaults used by `train`; the finished models must have the same (config.json)
 FIXED = dict(seed=42, nb_filters=32, patch_size=128, patches_per_image=200, fg_prob=.5, batch_size=32, lr=1e-3, patience=99,
@@ -276,6 +277,8 @@ def problem(out_root, arm, seed, S, L, want):
         return "prediction file does not match", None
     if want == REAL and shape[1:] != IMAGE:
         return "predictions have the wrong image size", None
+    if want == REAL and hashlib.md5(gt.tobytes()).hexdigest() != GT_MD5:
+        return "stored ground truth is not the test set of the dataset", None
     pred = unpack(packed, shape)
     if pred is None:
         return "prediction file does not match its shape", None

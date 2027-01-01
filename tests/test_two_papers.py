@@ -484,6 +484,11 @@ def test_oneshot_end_to_end_and_check(tiny, tmp_path):
     for recipe, text in ((json.loads(was)["recipe"], "scores do not come"), (o6.REAL, "image size")):
         j0.write_text(json.dumps(dict(json.loads(was), pred_md5=mv.pack_md5(cut["packed"]), recipe=recipe, epochs=recipe["epochs"])))
         assert text in o6.problem(str(out), "raw6x4", 10, S0, L0, recipe)[0]
+    # other masks than those of the dataset (same size) are refused in the real recipe
+    big = np.zeros((n, 256 * 256 // 8), np.uint8)
+    np.savez(z, **dict(D, packed=big, shape=np.array([n, 256, 256]), gt=np.zeros(n * 256 * 254 // 8, np.uint8)))
+    j0.write_text(json.dumps(dict(json.loads(was), pred_md5=mv.pack_md5(big), recipe=o6.REAL, epochs=24)))
+    assert "not the test set" in o6.problem(str(out), "raw6x4", 10, S0, L0, o6.REAL)[0]
     j0.write_text(was)
     np.savez(z, **dict(D, gt=D["gt"][:-1]))
     assert "ground truth" in o6.problem(str(out), "raw6x4", 10, S0, L0, json.load(open(out / "per_image" / "raw6x4_rs10.json"))["recipe"])[0]
