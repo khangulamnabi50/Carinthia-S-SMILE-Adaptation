@@ -46,7 +46,7 @@ The unchanged notebook makes the split itself: part 1 stops cleanly after about 
 1. The owners share three things with his Kaggle username (view access, not public): the dataset with `carinthia_s_full.pkl`, the finished new-split notebook and
    the size-aware notebook whose last version ended with `PAUSED`. Nobody runs the size-aware notebook on the first account any more.
 2. He imports the same `.ipynb` file in his own login and adds these three as inputs.
-3. `SMOKE = True` -> **Run** (about 5 min on the first account). Needed in the log: `x 2`, `env identical to V1`, `SMILE / Random runs: /kaggle/input/...`,
+3. `SMOKE = True` -> **Run** (about 5 min). Needed in the log: `x 2`, `env identical to V1`, `SMILE / Random runs: /kaggle/input/...`,
    `features md5 1d1295297603f265c1dde9dbeeddedde`, `276 of 660 models ready (12 new)`, `SMOKE OK`. Send the log, stop the session.
 4. `SMOKE = False` -> **Save & Run All** with at least 12 h of quota left. The log must show `resumed 22 runs`, the same
    `features md5` as in step 3 (the notebook only prints it; if it differs, cancel the run), `sizesmile: seeds to train none` and
