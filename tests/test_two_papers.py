@@ -477,6 +477,14 @@ def test_oneshot_end_to_end_and_check(tiny, tmp_path):
     j0.write_text(json.dumps(dict(json.loads(was), pred_md5=mv.pack_md5(D["packed"][:, :0]))))       # the checksum alone would pass
     assert "its shape" in o6.problem(str(out), "raw6x4", 10, S0, L0, json.loads(was)["recipe"])[0]
     j0.write_text(was)
+    # a file cut to 1 x 1 pixel per image that fits its own shape and checksum: refused by the scores, and by the size in the real recipe
+    n = D["shape"][0]
+    cut = dict(D, packed=D["packed"][:, :1], shape=np.array([n, 1, 1]), gt=np.zeros((n + 7) // 8, np.uint8))
+    np.savez(z, **cut)
+    for recipe, text in ((json.loads(was)["recipe"], "scores do not come"), (o6.REAL, "image size")):
+        j0.write_text(json.dumps(dict(json.loads(was), pred_md5=mv.pack_md5(cut["packed"]), recipe=recipe, epochs=recipe["epochs"])))
+        assert text in o6.problem(str(out), "raw6x4", 10, S0, L0, recipe)[0]
+    j0.write_text(was)
     np.savez(z, **dict(D, gt=D["gt"][:-1]))
     assert "ground truth" in o6.problem(str(out), "raw6x4", 10, S0, L0, json.load(open(out / "per_image" / "raw6x4_rs10.json"))["recipe"])[0]
     z.write_bytes(keep[:len(keep) // 2])
