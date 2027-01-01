@@ -77,6 +77,9 @@ Reading: on average the deficit is a **recall / miss** problem; mean precision i
 
 ## 5. Additions after cross-checking an external analysis (Dec 19, all descriptive, from the same zip)
 
+All numbers of this section: [`small_defect/section5_numbers.md`](small_defect/section5_numbers.md), written by
+`experiments/kaggle_benchmark/small_defect_section5.py` from the per-image files of the zip.
+
 - **Exact split of the all-500 Δ** (10-seed curve mean, SMILE − Random, group mean Δ × group share):
   small 36/500 × (−0.1210) = −0.00871; large 440/500 × (+0.0022) = +0.00195; empty 24/500 × (−0.0087) = −0.00042;
   sum −0.00718 = the all-500 Δ. The small images carry more than the whole net gap; large images partly offset it.
