@@ -365,8 +365,14 @@ def seg_loss(logits: torch.Tensor, y: torch.Tensor, dice_w: float) -> torch.Tens
 
 
 def train_unet(cfg: Config, state: PoolState, round_idx: int, img_path: str, msk_path: str,
-               device: torch.device) -> Tuple[SegNet, dict]:
-    """Fresh U-Net trained on state.train_ids, early-stopped on state.val_ids."""
+               device: torch.device, best_out: Optional[dict] = None,
+               extra_val: Optional[Tuple[torch.Tensor, torch.Tensor]] = None) -> Tuple[SegNet, dict]:
+    """Fresh U-Net trained on state.train_ids, early-stopped on state.val_ids.
+    best_out: if a dict is given, best_out["state"] gets the weights (CPU) of the epoch with the lowest validation loss
+    (improvement of more than 1e-4 needed).
+    extra_val: (x, y) patches of a second validation set, only together with best_out. Its loss is computed after every epoch and
+    best_out gets "extra_curve", "extra_epoch" and "extra_state" (same rule). No random number is drawn for it.
+    Neither option changes the training or the returned model."""
     seed_everything(cfg.seed + round_idx + 10007 * cfg.run_seed)
     model = build_unet(cfg).to(device)
     amp = cfg.amp and device.type == "cuda"
@@ -388,6 +394,8 @@ def train_unet(cfg: Config, state: PoolState, round_idx: int, img_path: str, msk
     opt = torch.optim.Adam(model.parameters(), lr=cfg.lr)
     scaler = _make_scaler(amp)
     best, best_ep, best_state, bad, hist, t0 = float("inf"), 0, None, 0, [], time.time()
+    extra = dict(extra_curve=[], extra_epoch=0, extra_state=None)
+    extra_best = float("inf")
     for ep in range(cfg.max_epochs):
         n_decay = sum(ep >= m for m in cfg.lr_decay_epochs)          # step-decay schedule (as in the authors' notebook)
         for grp in opt.param_groups:
@@ -416,6 +424,17 @@ def train_unet(cfg: Config, state: PoolState, round_idx: int, img_path: str, msk
         vl /= max(vn, 1)
         hist.append((tl / max(nb, 1), vl))
         print(f"      ep {ep + 1:02d}  train {tl / max(nb, 1):.4f}  val {vl:.4f}  ({time.time() - t0:.0f}s)")
+        if extra_val is not None:
+            s = 0.0
+            with torch.no_grad():
+                for i in range(0, len(extra_val[0]), cfg.batch_size):
+                    x, y = (v[i:i + cfg.batch_size].to(device) for v in extra_val)
+                    with torch.autocast("cuda", dtype=torch.float16, enabled=amp):
+                        s += seg_loss(model(x), y, cfg.dice_weight).item() * len(x)
+            extra["extra_curve"].append(s / len(extra_val[0]))
+            if extra["extra_curve"][-1] < extra_best - 1e-4:
+                extra_best, extra["extra_epoch"] = extra["extra_curve"][-1], ep + 1
+                extra["extra_state"] = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
         if vl < best - 1e-4:
             best, best_ep, bad = vl, ep + 1, 0
             best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
@@ -423,6 +442,10 @@ def train_unet(cfg: Config, state: PoolState, round_idx: int, img_path: str, msk
             bad += 1
             if bad >= cfg.patience:
                 break
+    if best_out is not None:
+        best_out["state"] = best_state
+        if extra_val is not None:
+            best_out.update(extra)
     if cfg.use_best_checkpoint:
         model.load_state_dict(best_state)
     print(f"      -> stopped after {len(hist)} epochs; best val {best:.4f} @ epoch {best_ep}; "
@@ -483,12 +506,17 @@ def select_and_reveal(model, bn_name, state: PoolState, cfg: Config, batch: int,
         log_mem("after feature extraction")
         if cfg.verify_alignment:
             verify_alignment(model, bn_name, img_path, ids, feats, device, cfg.feature_pool)
+    centres = None
+    if cfg.strategy == "kcenter" and state.n_labeled:  # k-center needs the labelled images as its first centres
+        lab = np.asarray(state.train_ids + state.val_ids, dtype=np.int64)
+        centres = extract_features(model, bn_name, img_path, lab, device, cfg.infer_batch, cfg.feature_pool, cfg.num_workers)
     t0 = time.time()
     local, info = select_batch(cfg.strategy, feats, batch, seed=cfg.seed * 1000 + round_idx + 100003 * cfg.run_seed,
                                n_items=len(ids), n_clusters=cfg.smile_n_clusters,
                                max_clusters=cfg.smile_max_clusters, perplexity=cfg.tsne_perplexity,
                                pca_dim=cfg.pca_dim) if cfg.strategy == "smile" else \
-        select_batch(cfg.strategy, feats, batch, seed=cfg.seed * 1000 + round_idx + 100003 * cfg.run_seed, n_items=len(ids))
+        select_batch(cfg.strategy, feats, batch, seed=cfg.seed * 1000 + round_idx + 100003 * cfg.run_seed, n_items=len(ids),
+                     labeled_features=centres)
     new_abs = ids[local]                                # <<< local -> absolute, exactly once
     assert len(new_abs) == len(np.unique(new_abs)) == min(batch, len(ids))
     assert np.isin(new_abs, state.unlabeled).all()

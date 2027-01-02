@@ -289,19 +289,34 @@ def run_smile(features: np.ndarray, batch: int, seed: int = 0,
     return chosen, dict(embedding=emb, labels=labels, spreads=spreads, quota=quota, n_clusters=int(k))
 
 
-def run_kcenter_greedy(features: np.ndarray, batch: int, seed: int = 0) -> Tuple[np.ndarray, dict]:
-    """Sener & Savarese (2018) k-center greedy in the full feature space.
-    Baseline / ablation -- this is NOT what the SMILE paper does."""
+def run_kcenter_greedy(features: np.ndarray, batch: int, seed: int = 0,
+                       labeled_features: Optional[np.ndarray] = None) -> Tuple[np.ndarray, dict]:
+    """Greedy k-center (Sener & Savarese 2018, Algorithm 1) in the full feature space.
+    Baseline / ablation -- this is NOT what the SMILE paper does.
+
+    labeled_features: features of ALL images labelled so far. They are the first centres, as in Algorithm 1. Only when nothing is
+    labelled yet, the first image is drawn at random. The scaler is fitted on unlabelled + labelled rows together, which is the
+    whole pool at every step. Until Dec 27 2026 the labelled images were ignored and every call started from a random image;
+    the K-Center results of Report 1 come from that restarted variant (KNOWN_ISSUES.md)."""
     n = len(features)
     _check_features(features)
+    if batch <= 0:
+        return np.empty(0, dtype=np.int64), {}
     if batch >= n:
         return np.arange(n), {}
-    X = StandardScaler().fit_transform(features.astype(np.float64)).astype(np.float32)
-    first = int(np.random.default_rng(seed).integers(n))
-    chosen = [first]
-    dmin = ((X - X[first]) ** 2).sum(1)
-    dmin[first] = -1.0
-    for _ in range(batch - 1):
+    lab = np.empty((0, features.shape[1])) if labeled_features is None else np.asarray(labeled_features)
+    if len(lab):
+        _check_features(lab)
+    Z = StandardScaler().fit_transform(np.concatenate([features, lab]).astype(np.float64)).astype(np.float32)
+    X, chosen, dmin = Z[:n], [], np.full(n, np.inf, np.float32)
+    for c in Z[n:]:
+        dmin = np.minimum(dmin, ((X - c) ** 2).sum(1))
+    if not len(lab):
+        first = int(np.random.default_rng(seed).integers(n))
+        chosen.append(first)
+        dmin = ((X - X[first]) ** 2).sum(1)
+        dmin[first] = -1.0
+    while len(chosen) < batch:
         nxt = int(np.argmax(dmin))
         chosen.append(nxt)
         dmin = np.minimum(dmin, ((X - X[nxt]) ** 2).sum(1))
@@ -314,11 +329,12 @@ def run_random(n_items: int, batch: int, seed: int = 0) -> Tuple[np.ndarray, dic
 
 
 def select_batch(strategy: str, features: Optional[np.ndarray], batch: int, seed: int,
-                 n_items: Optional[int] = None, **smile_kw) -> Tuple[np.ndarray, dict]:
+                 n_items: Optional[int] = None, labeled_features: Optional[np.ndarray] = None,
+                 **smile_kw) -> Tuple[np.ndarray, dict]:
     if strategy == "smile":
         return run_smile(features, batch, seed, **smile_kw)
     if strategy == "kcenter":
-        return run_kcenter_greedy(features, batch, seed)
+        return run_kcenter_greedy(features, batch, seed, labeled_features)
     if strategy == "random":
         return run_random(n_items if features is None else len(features), batch, seed)
     raise ValueError(f"unknown strategy '{strategy}'")

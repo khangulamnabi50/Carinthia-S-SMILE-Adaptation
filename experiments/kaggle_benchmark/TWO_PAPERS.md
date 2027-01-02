@@ -66,6 +66,17 @@ The unchanged notebook makes the split itself: part 1 stops cleanly after about 
 Any assertion that says "stop" means the data or code differ from the frozen files: send the log, change nothing.
 The training log shows test scores of single models. Do not stop, extend or change a run because of them.
 
+## Last-epoch or best-validation weights, and K-Center (Paper 1, exploratory)
+
+Protocol `docs/results/ckpt_kcenter_protocol.md`, notebook `notebooks/kaggle_ckpt_kcenter.ipynb`. 108 models, three scored weights each.
+
+* Input: only the dataset. After a `PAUSED` run also this notebook's own output.
+* Time: about 8 h on T4 x2 (estimate: 6.4 h training from logged times, the rest for the extra validation loss, scoring and setup). The smoke test takes about 10 minutes.
+  No training starts after 10.4 h of the session.
+* Steps 1-6 above. `SMOKE = True` is already set; send its log before the real run. The real run ends with `DONE` or `PAUSED`: send `ckpt_kcenter_results.zip`.
+* The log shows no test score. The comparison is computed afterwards:
+  `python ckpt_kcenter.py stats --out_root <this zip, unpacked> --newsplit <newsplit_results_session2_final.zip, unpacked>`.
+
 ## Full supervision on the new split (reference for both papers)
 
 Protocol `docs/results/fullsup_newsplit_protocol.md`, notebook `notebooks/kaggle_fullsup_newsplit.ipynb`. 19 models, one session.
