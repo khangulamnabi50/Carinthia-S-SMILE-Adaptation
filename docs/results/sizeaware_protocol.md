@@ -116,6 +116,8 @@ Cai et al. ([arXiv 2507.17359](https://arxiv.org/abs/2507.17359)). A smallest-fi
 | :--- | :--- | :--- |
 | 2026-12-23 | Protocol frozen | none of the new arms trained; no comparison on this split seen |
 | 2026-12-24 | **Amendment 1, who runs it and what is now known** (account and split into two parts asked for by Anurag; details below the table). Code commit, arms, seeds, budgets, training, scoring, tests and the rule "nothing is compared before all models are complete and valid" are unchanged; the notebook file is unchanged. | none of the new arms trained; the new-split SMILE and Random results **have been seen** |
+| 2026-12-25 | **Amendment 2, part 2 on a third account** (asked for by Anurag; details below). Code commit, notebook file, arms, seeds, budgets, training, scoring, tests and the no-comparison rule are unchanged. | part 1 checked for validity only; no arm averaged or compared |
+| 2026-12-30 | No change to the study. Amendment 2 now says that part 2 did run on the third account, and point 4 (a withdrawal clause that no longer applies) is replaced by what the run showed. | yes, all 396 models analysed on Dec 26 |
 
 **Amendment 1, details**
 
@@ -150,3 +152,16 @@ Cai et al. ([arXiv 2507.17359](https://arxiv.org/abs/2507.17359)). A smallest-fi
      ready for a new dataset. Test masks were not used.
    * "Repairs" in the questions and in the outcome table means only what P1 tests: *higher small-defect F1 than SMILE*. A significant P1 does not show that the
      whole deficit is gone.
+
+**Amendment 2, details**
+
+1. **Account.** Amendment 1 said that all 396 models run on the account of Anurag's brother. Part 1 (235 models, 10.31 h) did. Part 2 (161 models)
+   was planned on the Kaggle account of a second brother, who runs it himself in his own login, to use his GPU quota, and ran there (7.16 h, finished Dec 26). The reason is time, not a result: part 1
+   was checked for validity only.
+2. **What is on which account.** Part 1 holds all 12 `sizesmile` seeds, `sizequota` seeds 10-17, and the first 7 and 8 budgets of `sizequota` seeds 18 and 19.
+   Part 2 holds the rest of `sizequota` and **all of `entropy`**. So P1 (`sizesmile` against the reused SMILE runs) uses no model of part 2. P2 mixes both parts, and for
+   `entropy` the arm and the account cannot be separated. The paper states this.
+3. **Checks.** The second account first runs the smoke test. The real run starts only if the log shows `env identical to V1`, 2 x Tesla T4, the feature file md5
+   `1d1295297603f265c1dde9dbeeddedde` and all 264 reused models. These checks make an account effect unlikely; they do not make runs bit-identical.
+4. **What the finished run showed (added Dec 30, after the results were seen).** Commit, library versions and feature md5 were the same in part 2, and all 396 new models are valid.
+   At 4 labels `entropy` and Random share label set and training seed: all 12 pairs of checkpoints are bit-identical (md5), although they were trained on different accounts.
